@@ -387,29 +387,29 @@ export const CAMERA_SHOTS = {
   },
   // 2) Judges Desk Wide (frames 0.72x desk + all 3 judges + wide candlelit audience hall behind!)
   judges_panel: {
-    pos: new THREE.Vector3(0.0, 1.72, 2.55),
-    look: new THREE.Vector3(0.0, 0.84, JUDGE_WORLD_Z),
+    pos: new THREE.Vector3(0.0, 1.72, 2.48),
+    look: new THREE.Vector3(0.0, 0.88, JUDGE_WORLD_Z),
     fov: 55,
-    trackAmp: 0.12
+    trackAmp: 0.24
   },
-  // 3) Individual Judge Close-Ups (1..3 — dynamically scaled to JUDGE_DESK_SCALE!)
+  // 3) Individual Judge Close-Ups (pulled back slightly so buzzer/score board NEVER clips + smooth live glide!)
   judge_0: {
-    pos: new THREE.Vector3(0.72, 1.56, 4.15),
-    look: new THREE.Vector3(0.69, 0.86, JUDGE_WORLD_Z),
-    fov: 52,
-    trackAmp: 0.08
+    pos: new THREE.Vector3(0.72, 1.58, 3.35),
+    look: new THREE.Vector3(0.62, 0.88, JUDGE_WORLD_Z),
+    fov: 55,
+    trackAmp: 0.26
   },
   judge_1: {
-    pos: new THREE.Vector3(0.0, 1.56, 4.15),
-    look: new THREE.Vector3(0.0, 0.86, JUDGE_WORLD_Z),
-    fov: 52,
-    trackAmp: 0.08
+    pos: new THREE.Vector3(0.0, 1.58, 3.35),
+    look: new THREE.Vector3(0.0, 0.88, JUDGE_WORLD_Z),
+    fov: 55,
+    trackAmp: 0.26
   },
   judge_2: {
-    pos: new THREE.Vector3(-0.72, 1.56, 4.15),
-    look: new THREE.Vector3(-0.69, 0.86, JUDGE_WORLD_Z),
-    fov: 52,
-    trackAmp: 0.08
+    pos: new THREE.Vector3(-0.72, 1.58, 3.35),
+    look: new THREE.Vector3(-0.62, 0.88, JUDGE_WORLD_Z),
+    fov: 55,
+    trackAmp: 0.26
   },
 
   // === 6 ADDITIONAL CINEMATIC VARIATIONS (Anti-Looping Wide Hall, ZERO Head Obstruction!) ===
@@ -2178,21 +2178,46 @@ export class ComedyStage3D {
       }
     }
     // Deep lounge distant warm ambient bokeh points fading into Fog (18..55)!
-    const farBokehMat = new THREE.MeshStandardMaterial({
-      color: "#fff4cc",
-      emissive: new THREE.Color("#f59e0b"),
-      emissiveIntensity: 2.5,
-      toneMapped: false,
-      roughness: 0.2
-    });
+    this.farBokehOrbs = [];
     const farBokehCoords = [
       [-9.2, 2.6, 23.0], [-5.4, 2.9, 25.0], [-1.8, 2.5, 26.2],
-      [ 1.9, 3.0, 25.8], [ 5.6, 2.7, 24.6], [ 9.4, 2.8, 23.2]
+      [ 1.9, 3.0, 25.8], [ 5.6, 2.7, 24.6], [ 9.4, 2.8, 23.2],
+      [-7.2, 4.5, 21.5], [-2.8, 4.8, 22.8], [ 2.8, 4.7, 22.5], [ 7.2, 4.4, 21.4]
     ];
-    for (const [fx, fy, fz] of farBokehCoords) {
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), farBokehMat);
+    for (let bi = 0; bi < farBokehCoords.length; bi++) {
+      const [fx, fy, fz] = farBokehCoords[bi];
+      const orbColor = bi % 3 === 0 ? "#f59e0b" : (bi % 3 === 1 ? "#a855f7" : "#38bdf8");
+      const bm = new THREE.MeshStandardMaterial({
+        color: "#ffffff",
+        emissive: new THREE.Color(orbColor),
+        emissiveIntensity: 2.4,
+        toneMapped: false,
+        roughness: 0.2
+      });
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 12), bm);
       orb.position.set(fx, fy, fz);
       this.scene.add(orb);
+      this.farBokehOrbs.push({ mesh: orb, mat: bm, baseY: fy, phase: bi * 0.95 });
+    }
+
+    // Living Moving-Head Lounge Sweep Beams behind Judges (+Z) so upper 40% is NEVER dead pitch black!
+    this.loungeSweepBeams = [];
+    const loungeBeamSpecs = [
+      { x: -4.2, y: 6.8, z: 16.5, color: "#7c3aed", rotZ: -0.28, opacity: 0.16 },
+      { x:  4.2, y: 6.8, z: 16.5, color: "#f59e0b", rotZ:  0.28, opacity: 0.15 },
+      { x:  0.0, y: 7.2, z: 19.0, color: "#0ea5e9", rotZ:  0.0,  opacity: 0.13 }
+    ];
+    for (let li = 0; li < loungeBeamSpecs.length; li++) {
+      const sp = loungeBeamSpecs[li];
+      const bMat = createVolumetricBeamMaterial(sp.color, sp.opacity);
+      const bGeo = new THREE.ConeGeometry(3.2, 9.5, 24, 1, true);
+      bGeo.translate(0, -4.75, 0);
+      const bMesh = new THREE.Mesh(bGeo, bMat);
+      bMesh.position.set(sp.x, sp.y, sp.z);
+      bMesh.rotation.set(0.18, 0, sp.rotZ);
+      bMesh.visible = false;
+      this.scene.add(bMesh);
+      this.loungeSweepBeams.push({ mesh: bMesh, mat: bMat, baseRotZ: sp.rotZ, baseX: sp.x, phase: li * 2.1 });
     }
   }
 
@@ -2889,9 +2914,9 @@ export class ComedyStage3D {
     } else if (shotName.startsWith("judge_")) {
       const idx = Math.min(Math.max(0, this.activeJudgeCount - 1), Math.max(0, Number(shotName.split("_")[1] || 0)));
       const jxWorld = (this.activeJudgeXs[idx] ?? 0) * JUDGE_DESK_SCALE;
-      pos.set(jxWorld * 1.06, 1.56, 4.15);
-      look.set(jxWorld, 0.86, JUDGE_WORLD_Z);
-      fov = 52;
+      pos.set(jxWorld * 0.92, 1.58, 3.35);
+      look.set(jxWorld * 0.85, 0.88, JUDGE_WORLD_Z);
+      fov = 55;
     }
 
     this.activeShot = shotName;
@@ -3387,6 +3412,26 @@ export class ComedyStage3D {
         b.mat.uniforms.uColor.value.setHSL(((t * 0.4 + i * 0.22) % 1), 0.9, 0.62);
       } else {
         b.mat.uniforms.uColor.value.copy(b.baseColor);
+      }
+    }
+
+    // Living Moving-Head Lounge Sweep Lights & Twinkling Bokeh behind Judges (Eliminates Static Black Upper Frame!)
+    const showLoungeVol = (this._volumetricEnabled !== false) && lookingAtJudges && !this.brollStudio.activeVariant;
+    if (this.loungeSweepBeams) {
+      for (let li = 0; li < this.loungeSweepBeams.length; li++) {
+        const lb = this.loungeSweepBeams[li];
+        lb.mesh.visible = showLoungeVol;
+        if (!showLoungeVol) continue;
+        lb.mat.uniforms.uTime.value = t + lb.phase;
+        lb.mesh.rotation.z = lb.baseRotZ + Math.sin(t * 0.55 + lb.phase) * 0.34;
+        lb.mesh.rotation.x = 0.16 + Math.cos(t * 0.38 + lb.phase) * 0.12;
+      }
+    }
+    if (this.farBokehOrbs && lookingAtJudges) {
+      for (let bi = 0; bi < this.farBokehOrbs.length; bi++) {
+        const bo = this.farBokehOrbs[bi];
+        bo.mesh.position.y = bo.baseY + Math.sin(t * 0.9 + bo.phase) * 0.16;
+        bo.mat.emissiveIntensity = 1.85 + Math.sin(t * 1.9 + bo.phase) * 0.75;
       }
     }
 

@@ -77,7 +77,7 @@ const CERT_IP_META_PATH = path.join(CERTS_DIR, "san-ip.txt");
 const UPLOAD_AUDIO_DIR = IS_WRITABLE_ROOT
   ? BUNDLED_AUDIO_DIR
   : path.join(DATA_DIR, "uploads", "audio");
-const SERVER_BUILD_ID = `jokes-receh-v8.24-${Date.now().toString(36)}`;
+const SERVER_BUILD_ID = `jokes-receh-v8.25-${Date.now().toString(36)}`;
 
 // Process-level crash shields so a viral crowd / transient network glitch NEVER kills the LIVE server!
 process.on("unhandledRejection", (reason) => {
@@ -125,7 +125,8 @@ const DEFAULT_CONFIG = {
   adminJudgeAvatarId: "bang_budi",
   adminJudgeAppearance: null,
   adminMicSensitivity: 1.4,
-  showLiveTelemetry: true,  // Clean compact clock + audio visualizer inside top bar (ticker removed!)
+  showLiveTelemetry: true,  // Clean compact date/clock + audio visualizer inside top bar
+  showLiveActivityFeed: true, // Anti-Reproduced LIVE Proof: Real-time scrolling TikTok Chat/Like/Gift feed on stage!
   showTopBanner: true,
   showViewerAvatar: true,
   showViewerUsername: true,
@@ -1184,6 +1185,36 @@ function handleGiftEffect({ username = "sultan", nickname = "Penonton VIP", avat
   return handleGiftCoins({ username, nickname, avatar, coins: mappedCoins, giftName, message });
 }
 
+const recentLiveActivity = [];
+let _lastLikeActivityAt = 0;
+let _lastJoinActivityAt = 0;
+let _lastActivityEmitAt = 0;
+
+function pushLiveActivity({ kind = "chat", user = "Penonton", text = "", coins = 0 }) {
+  const now = Date.now();
+  if (kind === "like") {
+    if (now - _lastLikeActivityAt < 1400) return;
+    _lastLikeActivityAt = now;
+  } else if (kind === "join") {
+    if (now - _lastJoinActivityAt < 2500) return;
+    _lastJoinActivityAt = now;
+  } else if (now - _lastActivityEmitAt < 140 && kind === "chat") {
+    return;
+  }
+  _lastActivityEmitAt = now;
+  const item = {
+    id: `act_${now.toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+    kind,
+    user: String(user || "Penonton").replace(/^@/, "").slice(0, 24),
+    text: String(text || "").trim().slice(0, 72),
+    coins: Number(coins || 0),
+    ts: now
+  };
+  recentLiveActivity.push(item);
+  while (recentLiveActivity.length > 6) recentLiveActivity.shift();
+  io.emit("live_activity", item);
+}
+
 // --- Platform Bridges (TikTok LIVE, YouTube Vertical LIVE, SociaBuzz) ---
 // Hardened v8.17: defensive try/catch + coalesced likes so 1000+ viewers spamming likes/chats NEVER stall Node.js!
 const tiktokBridge = new TikTokBridge((evt) => {
@@ -1192,14 +1223,28 @@ const tiktokBridge = new TikTokBridge((evt) => {
     if (evt.type === "tiktok_status") io.emit("tiktok_status", evt.payload);
     else if (evt.type === "tiktok_chat" || evt.type === "comment") {
       const p = evt.payload || {};
+      const check = checkIncomingComment(p.comment || "");
+      if (check.allowed) {
+        pushLiveActivity({ kind: "chat", user: p.username || p.nickname, text: check.cleanedText || p.comment });
+      }
       enqueueViewer({ username: p.username, nickname: p.nickname, avatar: p.avatar, comment: p.comment, bio: p.bio, gender: p.rawGender, platform: "tiktok" });
     } else if (evt.type === "tiktok_gift" || evt.type === "gift") {
       const p = evt.payload || {};
       const coins = Number(p.coins || p.totalCoins || p.diamondCount || 1);
+      pushLiveActivity({ kind: "gift", user: p.username || p.nickname, text: p.giftName || "Gift TikTok", coins });
       handleGiftCoins({ username: p.username, nickname: p.nickname, avatar: p.avatar, coins, giftName: p.giftName || "Gift TikTok" });
     } else if (evt.type === "tiktok_like" || evt.type === "like") {
-      stageState.totalLikes += Number(evt.payload?.likeCount || 1);
+      const p = evt.payload || {};
+      const cnt = Number(p.likeCount || 1);
+      stageState.totalLikes += cnt;
+      pushLiveActivity({ kind: "like", user: p.username || p.nickname || "Penonton", text: `tap-tap +${cnt} like` });
       broadcastLikesCoalesced();
+    } else if (evt.type === "tiktok_viewer_active") {
+      const p = evt.payload || {};
+      const u = p.username || (Array.isArray(p.usernames) ? p.usernames[0] : "");
+      if (u && p.source !== "chat") {
+        pushLiveActivity({ kind: "join", user: u, text: p.source === "follow" ? "baru follow!" : "bergabung ke LIVE" });
+      }
     }
   } catch (err) {
     console.warn("[TikTok BRIDGE DISPATCH ERR]", err?.message || err);
@@ -1476,6 +1521,7 @@ io.on("connection", (socket) => {
     tiktokStatus: tiktokBridge.getStatus(),
     youtubeStatus: youtubeBridge.getStatus(),
     sociabuzzStatus: sociabuzzBridge.getStatus(),
+    recentLiveActivity,
     liveSync: stageState.liveSync,
     stage: getStageSnapshotPayload()
   });
@@ -2032,6 +2078,14 @@ app.post("/api/config", (req, res) => {
   saveConfig(appConfig);
   resetAiCooldowns();
   resetTtsCooldowns();
+  // Bust stale pre-evaluated queue cache whenever Host updates Bot Judge personalities or AI settings!
+  if ("customAiJudges" in body || "aiProvider" in body || "systemPrompt" in body || "judgePresetId" in body) {
+    for (const qItem of stageState.queue) {
+      delete qItem._preEvalPromise;
+      delete qItem._preEvalResult;
+    }
+    preEvaluateQueueHead();
+  }
   io.emit("config_updated", getSafePublicConfig());
   broadcastRoomState();
   res.json({ ok: true, config: getSafePublicConfig() });
@@ -2161,6 +2215,8 @@ app.post("/api/tts", async (req, res) => {
 app.post("/api/simulate/comment", (req, res) => {
   const { nickname = "Penonton Test", username = "penonton_test", avatar = "", comment = "", gender = "auto", priority = false, isVip = false, bypassSpamLock = false } = req.body || {};
   if (!String(comment).trim()) return res.status(400).json({ ok: false, error: "Komentar / joke belum diisi" });
+  const simCheck = checkIncomingComment(comment);
+  if (simCheck.allowed) pushLiveActivity({ kind: "chat", user: username || nickname, text: simCheck.cleanedText || comment });
   const entry = enqueueViewer({
     nickname,
     username: username || nickname.toLowerCase().replace(/[^a-z0-9_]/g, "") || "viewer",

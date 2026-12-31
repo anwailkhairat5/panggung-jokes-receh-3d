@@ -311,6 +311,73 @@ function buildPersonaOfflinePool(persona, { call, name, kw1, kw2, score }) {
 }
 
 // Keyword-Anchored, 4-Persona Local Comedy Fallback (100% synced to each judge's chosen persona!)
+function adjustScoreByCustomPersonality(score, customPersonality = "") {
+  const cp = String(customPersonality || "").toLowerCase();
+  if (!cp) return score;
+  let delta = 0;
+  if (/(galak|kejam|pedas|roast|judes|susah ketawa|pelit nilai|kritikus|tegas|marah)/i.test(cp)) delta -= 1.6;
+  if (/(baik|ramah|sopan|lembut|murah hati|gampang ketawa|royal|suka muji|semangat)/i.test(cp)) delta += 1.4;
+  return clampScore(score + delta);
+}
+
+function applyCustomPersonalityOffline(baseLine, customPersonality = "", { call, name, kw1, score }) {
+  const cp = String(customPersonality || "").trim();
+  if (!cp) return baseLine;
+  const low = cp.toLowerCase();
+
+  // Extract a custom topic/catchphrase word if host wrote e.g. "sering bahas kopi" / "suka bilang mantap"
+  const topicMatch = cp.match(/(?:bahas|ngomongin|soal|suka|bilang|pakai kata|sebut|ngomong)\s+["']?([a-z0-9\s-]{3,22})["']?/i);
+  const customHook = topicMatch ? topicMatch[1].replace(/[.,!?;]+$/, "").trim() : "";
+
+  if (/(jawa|ngapak|jogja|solo|suroboyo|medok|semarang)/i.test(low)) {
+    const jawaPool = score >= 7
+      ? [
+          `Walah ${call} ${name}, jokes ${kw1} niki jan lucu tenan lho, mantap!`,
+          `Niki lho ${call} ${name}, soal ${kw1} iso gawe ngguyu ngakak tenan!`
+        ]
+      : [
+          `Waduh ${call} ${name}, jokes ${kw1} niki kok rada garing yo, ngapunten!`,
+          `Alon-alon ${call} ${name}, soal ${kw1} durung kena ning ati, coba maneh!`
+        ];
+    return jawaPool[Math.abs(offlineRotator + score) % jawaPool.length];
+  }
+  if (/(sunda|bandung|barudak|euy|pisan)/i.test(low)) {
+    return score >= 7
+      ? `Euleuh ${call} ${name}, jokes ${kw1} ieu mah lucu pisan euy, mantap!`
+      : `Aduh ${call} ${name}, soal ${kw1} teh rada garing euy, hampura nya!`;
+  }
+  if (/(betawi|jakarta|gue|lo|abang|mpok)/i.test(low)) {
+    return score >= 7
+      ? `Buset dah ${name}, jokes ${kw1} lo beneran pecah bet dah!`
+      : `Et dah ${name}, jokes ${kw1} begini doang mah masih kurang nendang!`;
+  }
+  if (/(inggris|english|bule|jaksel)/i.test(low)) {
+    return score >= 7
+      ? `Honestly ${name}, that ${kw1} joke is literally so funny, valid banget!`
+      : `Wait ${name}, soal ${kw1} ini kinda dry sih, which is kurang kena!`;
+  }
+  if (/(wibu|anime|jepang|sensei|sugoi|nani)/i.test(low)) {
+    return score >= 7
+      ? `Sugoi ${name}-san! Jokes soal ${kw1} ini beneran anime plot twist banget!`
+      : `Nani?! ${name}-san, jokes ${kw1} ini masih kurang power-nya deh!`;
+  }
+  if (/(galak|kejam|pedas|roast|judes|marah)/i.test(low)) {
+    return score >= 7
+      ? `Hmph ${name}, lumayan sih soal ${kw1}, tapi jangan besar kepala dulu!`
+      : `Astaga ${name}, jokes ${kw1} segaring ini berani naik panggung? Skor ${score}!`;
+  }
+  if (/(sopan|lembut|ramah|baik|penyemangat|bijak)/i.test(low)) {
+    return score >= 7
+      ? `Wah terima kasih ${call} ${name}, candaan soal ${kw1} ini menghibur sekali!`
+      : `Semangat terus ya ${call} ${name}, ide soal ${kw1} sudah kreatif, tinggal diasah!`;
+  }
+  if (customHook && !baseLine.toLowerCase().includes(customHook.toLowerCase())) {
+    const trimmed = baseLine.replace(/[.!?]+$/, "");
+    return `${trimmed}, jadi inget ${customHook}!`;
+  }
+  return baseLine;
+}
+
 function evaluateOffline({ nickname, username, comment, gender, honorific, isVip = false, bonusScore = 0, judgePresetId = "trio_komedi", config = {} }) {
   const roster = resolveEffectiveAiJudges(config?.customAiJudges);
   const name = cleanDisplayFirstName(nickname, username);
@@ -344,9 +411,13 @@ function evaluateOffline({ nickname, username, comment, gender, honorific, isVip
     const pKey = normalizeJudgePersonaKey(spec.archetype);
     const bias = Number(spec.defaultScoreBias ?? 0);
     const scoreJitter = idx === 0 ? (rot % 2 === 0 ? 0.5 : 0) : idx === 1 ? (hasPunWord ? 0.3 : -0.4) : (rot % 2 === 0 ? 0.8 : -0.5);
-    const score = clampScore(quality + bias + scoreJitter);
+    const score = adjustScoreByCustomPersonality(clampScore(quality + bias + scoreJitter), spec.customPersonality);
     const pool = buildPersonaOfflinePool(pKey, { call, name, kw1, kw2, score });
-    const rawLine = pickFreshLine(pool, [...recentJudgeLines, ...pickedThisTurn]);
+    const rawLine = applyCustomPersonalityOffline(
+      pickFreshLine(pool, [...recentJudgeLines, ...pickedThisTurn]),
+      spec.customPersonality,
+      { call, name, kw1, score }
+    );
     const cleanLine = cleanSubtitleAndCapWords(rawLine, 15);
     pickedThisTurn.push(cleanLine);
 
@@ -422,7 +493,10 @@ function buildSystemPrompt({ config, preset, lang, angles }) {
     .map((j, idx) => {
       const pKey = normalizeJudgePersonaKey(j.archetype);
       const baseLine = getPersonaPromptSpec(pKey, j.name, idx, angles[idx], lang);
-      return j.customPersonality ? `${baseLine} Catatan host: ${j.customPersonality}` : baseLine;
+      if (!j.customPersonality) return baseLine;
+      return lang === "en"
+        ? `${baseLine}\n   >>> MANDATORY HOST CUSTOM PERSONALITY (TOP PRIORITY — OVERRIDES BASE STYLE IF CONFLICTING): "${j.customPersonality}". You MUST strongly reflect this custom personality in vocabulary, accent/dialect, tone, and topic!`
+        : `${baseLine}\n   >>> WATAK KUSTOM WAJIB DARI HOST (PRIORITAS #1 — KALAHKAN GAYA DEFAULT JIKA BENTROK): "${j.customPersonality}". WAJIB tercermin sangat jelas di pilihan kata, logat/bahasa, nada bicara, dan isi komentar juri ini!`;
     })
     .join("\n");
 
@@ -467,10 +541,17 @@ Nilai reaction valid: "laugh", "laugh_wild", "giggle", "clap", "confused", "dead
 Nilai buzzer valid: "none", "green", "red".`;
 }
 
-function buildUserPrompt({ honorific, name, username, isVip, comment, keywords, angles }) {
+function buildUserPrompt({ honorific, name, username, isVip, comment, keywords, angles, roster = [] }) {
   const kwLine = keywords.length > 0
     ? `Kata kunci objek spesifik yang WAJIB disebut/disindir: [${keywords.join(", ")}]`
     : `Wajib menyindir isi spesifik dari kalimat penonton di atas.`;
+
+  const customNotes = (roster || [])
+    .map((j, idx) => (j.customPersonality ? `- Juri ${idx + 1} (${j.name}) WAJIB pakai watak kustom: "${j.customPersonality}"` : ""))
+    .filter(Boolean);
+  const customBlock = customNotes.length > 0
+    ? `\n\nCHECKLIST WATAK KUSTOM WAJIB (JANGAN DIABAIKAN!):\n${customNotes.join("\n")}`
+    : "";
 
   const historyBlock = recentJudgeLines.length > 0
     ? `\n\n10 KOMENTAR JURI TERAKHIR (DILARANG mengulang gaya pembukaan, diksi, atau struktur kalimat yang mirip dengan daftar ini!):\n${recentJudgeLines.map((l, idx) => `${idx + 1}. "${l}"`).join("\n")}`
@@ -479,9 +560,9 @@ function buildUserPrompt({ honorific, name, username, isVip, comment, keywords, 
   return `Peserta: ${honorific} ${name} (@${username})${isVip ? " [PENONTON VIP]" : ""}
 Joke/Komentar peserta: "${comment}"
 ${kwLine}
-Angle acak giliran ini: Juri 1="${angles[0]}", Juri 2="${angles[1]}", Juri 3="${angles[2]}".${historyBlock}
+Angle acak giliran ini: Juri 1="${angles[0]}", Juri 2="${angles[1]}", Juri 3="${angles[2]}".${customBlock}${historyBlock}
 
-Berikan evaluasi 3 juri yang 100% kontras sesuai persona masing-masing (maks 12-15 kata/juri, tanpa klise) dalam format JSON.`;
+Berikan evaluasi 3 juri yang 100% kontras sesuai persona & watak kustom masing-masing (maks 12-15 kata/juri, tanpa klise) dalam format JSON.`;
 }
 
 function parseJsonLoose(raw = "") {
@@ -701,8 +782,9 @@ export async function evaluateJoke({
   }
 
   const preset = JUDGE_SHOW_PRESETS.find((p) => p.id === config.judgePresetId) || JUDGE_SHOW_PRESETS[0];
+  const roster = resolveEffectiveAiJudges(config?.customAiJudges);
   const systemPrompt = buildSystemPrompt({ config, preset, lang, angles });
-  const userPrompt = buildUserPrompt({ honorific, name, username, isVip, comment, keywords, angles });
+  const userPrompt = buildUserPrompt({ honorific, name, username, isVip, comment, keywords, angles, roster });
 
   const providerOrder = [];
   const preferred = String(config.aiProvider || "gemini").toLowerCase();

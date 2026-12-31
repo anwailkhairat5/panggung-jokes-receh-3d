@@ -85,6 +85,7 @@ const jokePunchlineEl = $("joke-punchline");
 const jokeVipBadge = $("joke-vip-badge");
 
 const judgeSpeechBox = $("judge-speech-box");
+const judgeContextChip = $("judge-context-chip");
 const judgeSpeakerName = $("judge-speaker-name");
 const judgeSpeakerRole = $("judge-speaker-role");
 const judgeReplyText = $("judge-reply-text");
@@ -193,6 +194,7 @@ function setAppScreen(nextScreen) {
   $("ingame-corner-bar")?.classList.toggle("hidden", inMenu || IS_OBS || Boolean(DEBUG_POSE));
   $("ingame-corner-right")?.classList.toggle("hidden", inMenu || IS_OBS || Boolean(DEBUG_POSE));
   $("host-queue-drawer")?.classList.toggle("hidden", inMenu || IS_OBS || Boolean(DEBUG_POSE));
+  $("live-proof-feed")?.classList.toggle("hidden", inMenu || Boolean(DEBUG_POSE) || appConfig.showLiveActivityFeed === false);
   $("pc-host-dock")?.classList.toggle("hidden", inMenu || IS_OBS || Boolean(DEBUG_POSE));
   $("stage-hud-top")?.classList.toggle("hidden", inMenu);
   if (inMenu) document.body.classList.remove("hud-hidden");
@@ -277,8 +279,69 @@ function updateLiveClock() {
   const elapsedSec = Math.floor((Date.now() - sessionStartedAt) / 1000);
   const mm = String(Math.floor(elapsedSec / 60)).padStart(2, "0");
   const ss = String(elapsedSec % 60).padStart(2, "0");
-  const nowStr = new Date().toLocaleTimeString("id-ID", { hour12: false });
-  clockEl.textContent = `${mm}:${ss} • ${nowStr}`;
+  const now = new Date();
+  const dateStr = now.toLocaleDateString("id-ID", { day: "2-digit", month: "short" });
+  const timeStr = now.toLocaleTimeString("id-ID", { hour12: false });
+  clockEl.textContent = `${dateStr} • ${timeStr} • ${mm}:${ss}`;
+}
+
+// Anti-Reproduced LIVE Proof Feed (Real-time incoming TikTok Chat/Like/Gift stream!)
+const liveProofFeedBuffer = [];
+function renderLiveProofFeed() {
+  const wrap = $("live-proof-feed");
+  const listEl = $("lpf-items");
+  if (!wrap || !listEl) return;
+  const inMenu = appScreen === "main_menu" && !IS_OBS && !DEBUG_POSE;
+  wrap.classList.toggle("hidden", inMenu || Boolean(DEBUG_POSE) || appConfig.showLiveActivityFeed === false);
+  if (liveProofFeedBuffer.length === 0) {
+    listEl.innerHTML = `<div class="lpf-row muted">💬 Ketik jokes recehmu di komentar untuk langsung naik panggung!</div>`;
+    return;
+  }
+  const latest = liveProofFeedBuffer.slice(-3);
+  listEl.innerHTML = latest.map((it) => {
+    const ts = new Date(it.ts || Date.now()).toLocaleTimeString("id-ID", { hour12: false });
+    const u = escapeHtml(it.user || "penonton");
+    const t = escapeHtml(it.text || "");
+    if (it.kind === "gift") {
+      return `<div class="lpf-row gift"><span class="lpf-ts">${ts}</span>🎁 <span class="lpf-u">@${u}</span> kirim ${t} (+${Number(it.coins || 1)}🪙)</div>`;
+    }
+    if (it.kind === "like") {
+      return `<div class="lpf-row like"><span class="lpf-ts">${ts}</span>❤️ <span class="lpf-u">@${u}</span> ${t}</div>`;
+    }
+    if (it.kind === "join") {
+      return `<div class="lpf-row"><span class="lpf-ts">${ts}</span>👋 <span class="lpf-u">@${u}</span> ${t}</div>`;
+    }
+    return `<div class="lpf-row"><span class="lpf-ts">${ts}</span>💬 <span class="lpf-u">@${u}</span>: ${t}</div>`;
+  }).join("");
+}
+
+function pushLiveProofItem(item) {
+  if (!item) return;
+  liveProofFeedBuffer.push(item);
+  while (liveProofFeedBuffer.length > 6) liveProofFeedBuffer.shift();
+  renderLiveProofFeed();
+}
+
+function updateLiveProofStats(st = {}) {
+  if ($("lpf-viewers") && st.viewerCount !== undefined) {
+    $("lpf-viewers").textContent = `👁️ ${Number(st.viewerCount || 0).toLocaleString("id-ID")}`;
+  }
+  if ($("lpf-likes") && st.totalLikes !== undefined) {
+    $("lpf-likes").textContent = `❤️ ${Number(st.totalLikes || 0).toLocaleString("id-ID")}`;
+  }
+}
+
+function setJudgeContextChip(viewerHandle = "", viewerJoke = "") {
+  if (!judgeContextChip) return;
+  const cleanHandle = String(viewerHandle || "").trim();
+  const cleanJoke = String(viewerJoke || "").trim();
+  if (!cleanHandle && !cleanJoke) {
+    judgeContextChip.classList.add("hidden");
+    return;
+  }
+  const shortJoke = cleanJoke.length > 48 ? `${cleanJoke.slice(0, 48)}…` : cleanJoke;
+  judgeContextChip.innerHTML = `💬 Menanggapi <strong>${escapeHtml(cleanHandle || "Penonton")}</strong>${shortJoke ? `: "${escapeHtml(shortJoke)}"` : ""}`;
+  judgeContextChip.classList.remove("hidden");
 }
 setInterval(updateLiveClock, 500);
 updateLiveClock();
@@ -710,6 +773,7 @@ function applyMasterShowCue(cue = {}) {
     scoreBoardHud?.classList.add("hidden");
   } else if (t === "judge_speak_start") {
     stage.setCameraShot(cue.shot || `judge_${cue.judgeIndex || 0}`, { duration: 0.85, _fromSync: true });
+    setJudgeContextChip(cue.viewerHandle || "", cue.viewerJoke || "");
     if (judgeSpeakerName) judgeSpeakerName.textContent = cue.name || "JURI";
     if (judgeSpeakerRole) {
       judgeSpeakerRole.textContent = `${cue.roleTitle || "Juri"} • Skor ${cue.score}/10`;
@@ -1095,6 +1159,9 @@ async function runContestantPerformance({ contestant, evaluation, awaitManual = 
   scoreBoardHud?.classList.add("hidden");
   emitShowCue({ type: "hide_pre_judge_hud" });
 
+  const viewerHandle = contestant?.username ? `@${String(contestant.username).replace(/^@/, "")}` : (contestant?.nickname || "Penonton");
+  const viewerJoke = String(contestant?.comment || "").trim();
+
   for (let jIdx = 0; jIdx < 3; jIdx++) {
     const jSpec = activeAiRoster[jIdx];
     const jData = judgesData[jIdx] || { comment: "Mantap recehnya!", score: 7 };
@@ -1106,6 +1173,7 @@ async function runContestantPerformance({ contestant, evaluation, awaitManual = 
 
     const revealJudgeUi = () => {
       if (aborted()) return;
+      setJudgeContextChip(viewerHandle, viewerJoke);
       if (judgeSpeakerName) judgeSpeakerName.textContent = jSpec.name;
       if (judgeSpeakerRole) {
         judgeSpeakerRole.textContent = `${jSpec.roleTitle} • Skor ${jData.score}/10`;
@@ -1124,7 +1192,9 @@ async function runContestantPerformance({ contestant, evaluation, awaitManual = 
         roleTitle: jSpec.roleTitle,
         badgeColor: jSpec.badgeColor,
         score: jData.score,
-        comment: jData.comment
+        comment: jData.comment,
+        viewerHandle,
+        viewerJoke
       });
 
       // Prefetch ONLY next single judge line while current judge speaks (Zero ElevenLabs 429!)
@@ -1494,6 +1564,7 @@ function syncSettingsControlsFromConfig() {
   if ($("chk-show-username")) $("chk-show-username").checked = appConfig.showViewerUsername !== false;
   if ($("chk-show-banner")) $("chk-show-banner").checked = appConfig.showTopBanner !== false;
   if ($("chk-show-telemetry")) $("chk-show-telemetry").checked = appConfig.showLiveTelemetry !== false;
+  if ($("chk-show-activity-feed")) $("chk-show-activity-feed").checked = appConfig.showLiveActivityFeed !== false;
 
   if ($("inp-tiktok-user") && document.activeElement !== $("inp-tiktok-user")) {
     $("inp-tiktok-user").value = appConfig.tiktokUsername || "";
@@ -1803,7 +1874,13 @@ function bindAllSpaUiControls() {
     if (liveRoomState.mode !== "live_panel") {
       stage.syncJudgePanelLayout(resolveEffectiveAiJudges(current), { force: true });
     }
-    showGiftToast({ title: `🤖 Bot Juri #${editingBotJudgeIdx + 1} Disimpan!`, subtitle: `${current[editingBotJudgeIdx].name} (${gender === "female" ? "Wanita" : "Pria"}) langsung tampil di meja!` });
+    const cpNote = current[editingBotJudgeIdx].customPersonality;
+    showGiftToast({
+      title: `🤖 Bot Juri #${editingBotJudgeIdx + 1} Disimpan!`,
+      subtitle: cpNote
+        ? `${current[editingBotJudgeIdx].name} — Watak kustom aktif: "${cpNote.slice(0, 46)}"`
+        : `${current[editingBotJudgeIdx].name} (${gender === "female" ? "Wanita" : "Pria"}) langsung tampil di meja!`
+    });
   });
   $("btn-reset-ai-judges")?.addEventListener("click", () => {
     saveConfigPatch({ customAiJudges: [] });
@@ -2076,6 +2153,10 @@ function bindAllSpaUiControls() {
   $("chk-show-username")?.addEventListener("change", (e) => saveConfigPatch({ showViewerUsername: e.target.checked }));
   $("chk-show-banner")?.addEventListener("change", (e) => saveConfigPatch({ showTopBanner: e.target.checked }));
   $("chk-show-telemetry")?.addEventListener("change", (e) => saveConfigPatch({ showLiveTelemetry: e.target.checked }));
+  $("chk-show-activity-feed")?.addEventListener("change", (e) => {
+    saveConfigPatch({ showLiveActivityFeed: e.target.checked });
+    renderLiveProofFeed();
+  });
 
   // --- PC HOST IN-GAME DOCK BUTTONS ---
   $("btn-pc-mic")?.addEventListener("click", async () => {
@@ -2266,8 +2347,9 @@ function applyConfigFromServer(cfg) {
 
   if ($("banner-title")) $("banner-title").textContent = appConfig.showTitle || "PANGGUNG JOKES RECEH";
   if ($("banner-sub")) $("banner-sub").textContent = appConfig.showSubtitle || "LIVE STAND-UP COMEDY 3D";
-  $("live-telemetry-row")?.classList.toggle("hidden", appConfig.showLiveTelemetry === false);
+  $("live-telemetry-row")?.classList.toggle("hidden", !IS_OBS && appConfig.showLiveTelemetry === false);
   $("broadcast-pill")?.classList.toggle("hidden", appConfig.showTopBanner === false);
+  renderLiveProofFeed();
   if (liveRoomState.mode !== "live_panel" && !DEBUG_POSE) {
     stage.syncJudgePanelLayout(getActiveAiRoster());
   }
@@ -2311,7 +2393,13 @@ function connectSocketIO() {
     updateStatsUI(p.stage || {});
     if (p.room) syncRoomToStage(p.room);
     if (!IS_OBS && !DEBUG_POSE) scheduleElevenLabsCreditsRefresh(150);
+    if (Array.isArray(p.recentLiveActivity)) {
+      liveProofFeedBuffer.length = 0;
+      for (const act of p.recentLiveActivity) liveProofFeedBuffer.push(act);
+      renderLiveProofFeed();
+    }
     if (p.tiktokStatus) {
+      updateLiveProofStats(p.tiktokStatus);
       const pill = $("tiktok-conn-pill");
       if (pill) {
         const st = p.tiktokStatus;
@@ -2324,8 +2412,11 @@ function connectSocketIO() {
     socket.emit("rtc_request_peers");
   });
 
+  socket.on("live_activity", (item) => pushLiveProofItem(item));
+  socket.on("likes_update", ({ totalLikes }) => updateLiveProofStats({ totalLikes }));
   socket.on("elevenlabs_credits", (info) => renderElevenLabsCredits(info));
   socket.on("tiktok_status", (st) => {
+    if (st) updateLiveProofStats(st);
     const pill = $("tiktok-conn-pill");
     if (pill && st) {
       pill.textContent = st.connected

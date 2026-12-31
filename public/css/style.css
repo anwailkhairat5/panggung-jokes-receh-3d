@@ -1640,3 +1640,147 @@ body.obs-mode .verdict-banner { font-size: 2.9cqw; padding: 1.6cqw 2.4cqw; }
     max-height: 44vh;
   }
 }
+
+/* ============================================================================
+   ANTI-REPRODUCED LIVE PROOF FEED & JUDGE CONTEXT CHIP (VISIBLE IN ?obs=1!)
+   ============================================================================ */
+.live-proof-feed {
+  position: absolute;
+  top: 94px;
+  left: 12px;
+  z-index: 22;
+  width: min(290px, 56vw);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  background: rgba(8, 6, 18, 0.62);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+}
+.live-proof-feed.hidden { display: none !important; }
+body.hud-hidden:not(.obs-mode) #live-proof-feed { opacity: 0; }
+
+.lpf-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #e2e8f0;
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.lpf-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #fca5a5;
+  letter-spacing: 0.4px;
+}
+.lpf-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ef4444;
+  display: inline-block;
+  box-shadow: 0 0 8px #ef4444;
+  animation: lpfBlink 1.15s ease-in-out infinite;
+}
+@keyframes lpfBlink {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.8); }
+}
+.lpf-stat {
+  color: #bae6fd;
+  font-variant-numeric: tabular-nums;
+}
+.lpf-items {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.lpf-row {
+  font-size: 11px;
+  line-height: 1.3;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  animation: lpfSlideIn 0.24s ease-out;
+}
+.lpf-row.muted { color: #cbd5e1; opacity: 0.85; white-space: normal; }
+.lpf-row.gift { color: #fde047; font-weight: 800; }
+.lpf-row.like { color: #f9a8d4; }
+.lpf-row .lpf-ts {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 9.5px;
+  color: #6ee7b7;
+  margin-right: 4px;
+}
+.lpf-row .lpf-u {
+  color: #7dd3fc;
+  font-weight: 800;
+}
+@keyframes lpfSlideIn {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* OBS 1080x1920 Proportional Scaling for Live Proof Feed */
+body.obs-mode .live-proof-feed {
+  top: 15.2cqw;
+  left: 3cqw;
+  width: 62cqw;
+  padding: 1.3cqw 1.8cqw;
+  border-radius: 2cqw;
+  gap: 0.7cqw;
+  background: rgba(8, 6, 18, 0.72);
+  border-color: rgba(56, 189, 248, 0.45);
+  backdrop-filter: none !important;
+}
+body.obs-mode .lpf-head {
+  font-size: 2.05cqw;
+  gap: 1.5cqw;
+  padding-bottom: 0.6cqw;
+}
+body.obs-mode .lpf-dot {
+  width: 1.45cqw;
+  height: 1.45cqw;
+}
+body.obs-mode .lpf-row {
+  font-size: 2.15cqw;
+}
+body.obs-mode .lpf-row .lpf-ts {
+  font-size: 1.85cqw;
+}
+
+/* Judge Speech Box Pinned Viewer Context Chip (Proves Live Comment -> AI Judge Cause-and-Effect!) */
+.judge-context-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  margin-bottom: 6px;
+  border-radius: 9px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #e0f2fe;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.judge-context-chip.hidden { display: none !important; }
+.judge-context-chip strong { color: #fde047; }
+body.obs-mode .judge-context-chip {
+  font-size: 2.35cqw;
+  padding: 0.9cqw 1.7cqw;
+  margin-bottom: 1.1cqw;
+  border-radius: 1.6cqw;
+}

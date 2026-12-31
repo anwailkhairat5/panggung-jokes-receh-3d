@@ -96,6 +96,18 @@
         <div id="gift-alert-sub" class="gift-alert-sub">Penonton maju ke urutan paling depan!</div>
       </div>
 
+      <!-- ANTI-REPRODUCED LIVE PROOF FEED (Visible on Stage & ?obs=1 — Real-Time Incoming Chat/Like/Gift Proof!) -->
+      <div id="live-proof-feed" class="live-proof-feed hidden" aria-live="polite">
+        <div class="lpf-head">
+          <span class="lpf-live-pill"><i class="lpf-dot"></i> LIVE CHAT</span>
+          <span id="lpf-viewers" class="lpf-stat">👁️ 0</span>
+          <span id="lpf-likes" class="lpf-stat">❤️ 0</span>
+        </div>
+        <div id="lpf-items" class="lpf-items">
+          <div class="lpf-row muted">💬 Ketik jokes recehmu di komentar untuk langsung naik panggung!</div>
+        </div>
+      </div>
+
       <!-- HOST DESKTOP COLLAPSIBLE LIVE QUEUE DRAWER (Strictly Hidden in ?obs=1, Clean Mode & Main Menu!) -->
       <aside id="host-queue-drawer" class="host-queue-drawer hidden" aria-label="Antrean Peserta Live">
         <button id="btn-toggle-queue-drawer" class="hq-collapse-tab" title="Lipat / Buka Panel Antrean Peserta">
@@ -133,6 +145,7 @@
         </div>
 
         <div id="judge-speech-box" class="judge-speech-box hidden">
+          <div id="judge-context-chip" class="judge-context-chip hidden"></div>
           <div class="judge-speech-head">
             <div>
               <span id="judge-speaker-name" class="judge-speaker-name">BANG BUDI</span>
@@ -726,8 +739,12 @@
                   <input id="chk-show-banner" type="checkbox" checked />
                 </label>
                 <label class="toggle-row">
-                  <span>⏱️ Tampilkan Jam Live &amp; Spektrum Audio</span>
+                  <span>⏱️ Tampilkan Jam Tanggal Live &amp; Spektrum Audio (Wajib Anti-Restricted)</span>
                   <input id="chk-show-telemetry" type="checkbox" checked />
+                </label>
+                <label class="toggle-row">
+                  <span>🛡️ Tampilkan Feed Live Chat / Like / Gift di Layar (Anti-Reproduced Proof)</span>
+                  <input id="chk-show-activity-feed" type="checkbox" checked />
                 </label>
               </div>
             </div>
