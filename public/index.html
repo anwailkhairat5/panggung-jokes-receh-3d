@@ -833,8 +833,15 @@
                     </div>
                     <input id="rng-obs-y" type="range" min="-60" max="60" step="1" value="0" />
                   </div>
-                  <div class="studio-action-row" style="margin-top:6px;">
+                  <div class="studio-action-row" style="margin-top:6px;flex-wrap:wrap;gap:6px;">
                     <button type="button" id="btn-obs-layout-reset-one" class="spa-btn secondary xs">↩️ Reset Elemen Ini</button>
+                    <button type="button" id="btn-obs-layout-sync" class="spa-btn primary xs">☁️ Sync ke OBS</button>
+                    <button type="button" id="btn-obs-layout-export" class="spa-btn secondary xs">💾 Export Preset</button>
+                    <button type="button" id="btn-obs-layout-import" class="spa-btn secondary xs">📥 Import Preset</button>
+                    <input id="inp-obs-layout-import-file" type="file" accept=".json,application/json" style="display:none;" />
+                  </div>
+                  <div id="obs-layout-sync-status" class="mini-note" style="margin-top:6px;color:#86efac;">
+                    🛡️ Tata letak &amp; setting tersimpan otomatis di Desktop ini dan auto-pulih setiap update/restart server.
                   </div>
                 </div>
               </div>

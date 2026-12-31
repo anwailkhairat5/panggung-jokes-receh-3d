@@ -78,7 +78,7 @@ const CERT_IP_META_PATH = path.join(CERTS_DIR, "san-ip.txt");
 const UPLOAD_AUDIO_DIR = IS_WRITABLE_ROOT
   ? BUNDLED_AUDIO_DIR
   : path.join(DATA_DIR, "uploads", "audio");
-const SERVER_BUILD_ID = `jokes-receh-v8.35-${Date.now().toString(36)}`;
+const SERVER_BUILD_ID = `jokes-receh-v8.36-${Date.now().toString(36)}`;
 
 // Process-level crash shields so a viral crowd / transient network glitch NEVER kills the LIVE server!
 process.on("unhandledRejection", (reason) => {
@@ -193,7 +193,8 @@ const DEFAULT_CONFIG = {
   hostMicMode: false,
   minCommentLength: 2,
   autoNextDelayMs: 650,
-  customAudio: {}
+  customAudio: {},
+  _hostSavedAt: 0
 };
 
 let configLoadedFromDisk = false;
@@ -2270,7 +2271,9 @@ app.get("/api/config", (_req, res) => {
 
 app.post("/api/config", (req, res) => {
   const body = req.body || {};
-  appConfig = { ...appConfig, ...body };
+  const incomingTs = Number(body._hostSavedAt || 0);
+  const nextTs = Math.max(Number(appConfig._hostSavedAt || 0), incomingTs || Date.now());
+  appConfig = { ...appConfig, ...body, _hostSavedAt: nextTs };
   saveConfig(appConfig);
   resetAiCooldowns();
   resetTtsCooldowns();

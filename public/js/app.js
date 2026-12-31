@@ -616,9 +616,10 @@ function syncObsLayoutEditorControls() {
   if ($("chk-obs-layout-preview")) $("chk-obs-layout-preview").checked = Boolean(layout.previewDummy);
 }
 
-function commitObsLayoutChange(nextLayout, immediate = false) {
-  appConfig = { ...appConfig, obsUiLayout: nextLayout };
-  persistHostConfigBackup(appConfig);
+function commitObsLayoutChange(nextLayout, immediate = false, { allowResetObs = false } = {}) {
+  const ts = Date.now();
+  appConfig = { ...appConfig, obsUiLayout: nextLayout, _hostSavedAt: ts };
+  persistHostConfigBackup(appConfig, { touchTimestamp: true, allowResetObs });
   applyObsUiLayout(nextLayout);
   syncObsLayoutEditorControls();
   clearTimeout(_obsLayoutSaveTimer);
@@ -626,7 +627,7 @@ function commitObsLayoutChange(nextLayout, immediate = false) {
     fetch("/api/config", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ obsUiLayout: nextLayout })
+      body: JSON.stringify({ obsUiLayout: nextLayout, _hostSavedAt: ts })
     }).catch(() => {});
   };
   if (immediate) send();
@@ -1724,6 +1725,7 @@ function renderElevenLabsCredits(info = {}) {
 }
 
 const HOST_CONFIG_BACKUP_KEY = "pjr_host_config_backup_v1";
+const HOST_OBS_LAYOUT_BACKUP_KEY = "pjr_obs_layout_backup_v1";
 const HOST_CONFIG_BACKUP_FIELDS = [
   "showTitle", "showSubtitle", "ledIdleTitle", "ledIdleSubtitle",
   "deskBoardTitle", "deskBoardSubtitle", "deskTheme", "customAiJudges",
@@ -1737,10 +1739,23 @@ const HOST_CONFIG_BACKUP_FIELDS = [
   "enablePlanarReflection", "dprScale", "cameraFovOffset", "cameraDistanceOffset",
   "showViewerAvatar", "showViewerUsername", "showTopBanner",
   "showLiveTelemetry", "showLiveActivityFeed", "onlyJokesMode",
-  "judgingCountdownSec", "judgeTurnMode", "judgeTurnAutoSec", "obsUiLayout"
+  "judgingCountdownSec", "judgeTurnMode", "judgeTurnAutoSec", "obsUiLayout",
+  "_hostSavedAt"
 ];
 
-function persistHostConfigBackup(cfg = appConfig) {
+function hasCustomObsUiLayout(layout) {
+  if (!layout || typeof layout !== "object") return false;
+  for (const key of Object.keys(OBS_LAYOUT_TARGETS)) {
+    const it = layout[key];
+    if (!it || typeof it !== "object") continue;
+    if (Math.abs(Number(it.scale ?? 1) - 1) > 0.005) return true;
+    if (Math.abs(Number(it.x ?? 0)) > 0.05) return true;
+    if (Math.abs(Number(it.y ?? 0)) > 0.05) return true;
+  }
+  return false;
+}
+
+function persistHostConfigBackup(cfg = appConfig, { touchTimestamp = false, allowResetObs = false } = {}) {
   if (IS_OBS || DEBUG_POSE || !cfg || typeof cfg !== "object") return;
   try {
     let existing = {};
@@ -1749,11 +1764,25 @@ function persistHostConfigBackup(cfg = appConfig) {
     for (const k of HOST_CONFIG_BACKUP_FIELDS) {
       if (cfg[k] !== undefined) {
         if (k === "obsUiLayout" && cfg[k] && typeof cfg[k] === "object") {
-          next[k] = { ...cfg[k], previewDummy: false };
+          const cleanObs = { ...normalizeObsUiLayout(cfg[k]), previewDummy: false };
+          // Guard: NEVER wipe a saved custom OBS layout with all-default zeros unless explicitly reset!
+          if (!allowResetObs && !hasCustomObsUiLayout(cleanObs) && hasCustomObsUiLayout(existing.obsUiLayout)) {
+            continue;
+          }
+          next[k] = cleanObs;
+          try {
+            localStorage.setItem(HOST_OBS_LAYOUT_BACKUP_KEY, JSON.stringify({
+              obsUiLayout: cleanObs,
+              savedAt: Date.now()
+            }));
+          } catch (_) {}
         } else {
           next[k] = cfg[k];
         }
       }
+    }
+    if (touchTimestamp) {
+      next._hostSavedAt = Number(cfg._hostSavedAt || Date.now());
     }
     localStorage.setItem(HOST_CONFIG_BACKUP_KEY, JSON.stringify(next));
   } catch (_) {}
@@ -1762,18 +1791,37 @@ function persistHostConfigBackup(cfg = appConfig) {
 function loadHostConfigBackup() {
   if (IS_OBS || DEBUG_POSE) return null;
   try {
+    let parsed = null;
     const raw = localStorage.getItem(HOST_CONFIG_BACKUP_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) ? parsed : null;
+    if (raw) {
+      const obj = JSON.parse(raw);
+      if (obj && typeof obj === "object" && Object.keys(obj).length > 0) parsed = obj;
+    }
+    // Also check dedicated redundant OBS layout key so edited layout is NEVER lost
+    try {
+      const obsRaw = localStorage.getItem(HOST_OBS_LAYOUT_BACKUP_KEY);
+      if (obsRaw) {
+        const obsObj = JSON.parse(obsRaw);
+        if (obsObj?.obsUiLayout && hasCustomObsUiLayout(obsObj.obsUiLayout)) {
+          if (!parsed) parsed = {};
+          if (!hasCustomObsUiLayout(parsed.obsUiLayout)) {
+            parsed.obsUiLayout = { ...normalizeObsUiLayout(obsObj.obsUiLayout), previewDummy: false };
+          }
+          parsed._hostSavedAt = Math.max(Number(parsed._hostSavedAt || 0), Number(obsObj.savedAt || 0));
+        }
+      }
+    } catch (_) {}
+    return parsed;
   } catch (_) {
     return null;
   }
 }
 
 function saveConfigPatch(patch) {
-  appConfig = { ...appConfig, ...patch };
-  persistHostConfigBackup(appConfig);
+  const ts = Date.now();
+  const payload = { ...patch, _hostSavedAt: ts };
+  appConfig = { ...appConfig, ...payload };
+  persistHostConfigBackup(appConfig, { touchTimestamp: true });
   stage.applyGraphicsSettings(appConfig);
   audio.setVolumes({ bgmVolume: appConfig.bgmVolume, sfxVolume: appConfig.sfxVolume });
   audio.setHostMicMode(appConfig.hostMicMode);
@@ -1781,7 +1829,7 @@ function saveConfigPatch(patch) {
   fetch("/api/config", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(patch)
+    body: JSON.stringify(payload)
   }).catch(() => {});
 }
 
@@ -2490,7 +2538,66 @@ function bindAllSpaUiControls() {
   });
   $("btn-obs-layout-reset-all")?.addEventListener("click", () => {
     const fresh = normalizeObsUiLayout({ previewDummy: false });
-    commitObsLayoutChange(fresh, true);
+    commitObsLayoutChange(fresh, true, { allowResetObs: true });
+    if ($("obs-layout-sync-status")) $("obs-layout-sync-status").textContent = "♻️ Semua posisi & skala UI dikembalikan ke default.";
+  });
+  $("btn-obs-layout-sync")?.addEventListener("click", () => {
+    const ts = Date.now();
+    const backup = loadHostConfigBackup() || {};
+    const payload = { ...backup, obsUiLayout: normalizeObsUiLayout(appConfig.obsUiLayout || {}), _hostSavedAt: ts };
+    persistHostConfigBackup(payload, { touchTimestamp: true });
+    fetch("/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    }).then(() => {
+      if ($("obs-layout-sync-status")) $("obs-layout-sync-status").textContent = "✅ Tata letak & semua setting berhasil dikirim ulang ke server & OBS!";
+    }).catch(() => {
+      if ($("obs-layout-sync-status")) $("obs-layout-sync-status").textContent = "⚠️ Gagal sinkron ke server — coba klik lagi.";
+    });
+  });
+  $("btn-obs-layout-export")?.addEventListener("click", () => {
+    persistHostConfigBackup(appConfig, { touchTimestamp: true });
+    const data = loadHostConfigBackup() || {};
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `panggung-jokes-preset-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    if ($("obs-layout-sync-status")) $("obs-layout-sync-status").textContent = "💾 Preset UI & setting berhasil di-download (.json)!";
+  });
+  $("btn-obs-layout-import")?.addEventListener("click", () => {
+    $("inp-obs-layout-import-file")?.click();
+  });
+  $("inp-obs-layout-import-file")?.addEventListener("change", async (e) => {
+    const file = e.target?.files?.[0];
+    if (!file) return;
+    try {
+      const txt = await file.text();
+      const parsed = JSON.parse(txt);
+      if (!parsed || typeof parsed !== "object") throw new Error("Format preset tidak valid");
+      const clean = { _hostSavedAt: Date.now() };
+      for (const k of HOST_CONFIG_BACKUP_FIELDS) {
+        if (parsed[k] !== undefined && k !== "_hostSavedAt") clean[k] = parsed[k];
+      }
+      appConfig = { ...appConfig, ...clean };
+      persistHostConfigBackup(appConfig, { touchTimestamp: true, allowResetObs: true });
+      applyConfigFromServer(appConfig);
+      await fetch("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(clean)
+      });
+      if ($("obs-layout-sync-status")) $("obs-layout-sync-status").textContent = "✅ Preset berhasil dimuat & langsung diterapkan ke Desktop + OBS!";
+    } catch (err) {
+      if ($("obs-layout-sync-status")) $("obs-layout-sync-status").textContent = `❌ Gagal import preset: ${err.message}`;
+    } finally {
+      e.target.value = "";
+    }
   });
 
   // --- PC HOST IN-GAME DOCK BUTTONS ---
@@ -2730,15 +2837,28 @@ function connectSocketIO() {
     updateStatsUI(p.stage || {});
     if (p.room) syncRoomToStage(p.room);
     if (!IS_OBS && !DEBUG_POSE) {
-      // 1) Auto-restore ALL Host custom settings from Desktop localStorage if cloud server restarted/redeployed fresh!
+      // 1) Bulletproof Auto-Restore ALL Host custom settings & OBS UI Layout from Desktop localStorage!
+      // Works even if server restarted/redeployed AND another endpoint (e.g. update-key/room-mode) already touched config.json!
       const backupCfg = loadHostConfigBackup();
-      if (p.configIsFreshDefault && backupCfg) {
-        appConfig = { ...appConfig, ...backupCfg };
+      const backupTs = Number(backupCfg?._hostSavedAt || 0);
+      const serverTs = Number(p.config?._hostSavedAt || 0);
+      const localHasCustomObs = hasCustomObsUiLayout(backupCfg?.obsUiLayout);
+      const serverHasCustomObs = hasCustomObsUiLayout(p.config?.obsUiLayout);
+      const shouldRestoreFromDesktop = Boolean(backupCfg) && (
+        Boolean(p.configIsFreshDefault)
+        || (backupTs > serverTs)
+        || (localHasCustomObs && !serverHasCustomObs)
+      );
+
+      if (shouldRestoreFromDesktop) {
+        const restorePayload = { ...backupCfg, _hostSavedAt: Math.max(backupTs, Date.now()) };
+        appConfig = { ...appConfig, ...restorePayload };
+        persistHostConfigBackup(appConfig, { touchTimestamp: false });
         applyConfigFromServer(appConfig);
         fetch("/api/config", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(backupCfg)
+          body: JSON.stringify(restorePayload)
         }).catch(() => {});
         if (backupCfg.judgeMode === "ai" || backupCfg.judgeMode === "live_panel") {
           fetch("/api/room/mode", {
@@ -2747,9 +2867,9 @@ function connectSocketIO() {
             body: JSON.stringify({ mode: backupCfg.judgeMode })
           }).catch(() => {});
         }
-      } else if (!backupCfg && p.config) {
-        // Seed local backup from active server config on first run
-        persistHostConfigBackup(p.config);
+      } else if (!backupCfg && p.config && !p.configIsFreshDefault) {
+        // Seed local backup ONLY from a genuinely saved server config (never overwrite with blank defaults!)
+        persistHostConfigBackup(p.config, { touchTimestamp: false });
       }
 
       // 2) Auto-restore Host's ElevenLabs API Key from Desktop localStorage if cloud server restarted/redeployed!
