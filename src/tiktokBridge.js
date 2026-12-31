@@ -612,25 +612,40 @@ export class TikTokBridge {
       } catch (_) {}
     };
     if (WebcastEvent.MEMBER) conn.on(WebcastEvent.MEMBER, emitActiveSignal("member"));
+    const seenFollowAt = new Map();
+    const emitFollowDeduped = (data) => {
+      const user = extractUser(data);
+      const uKey = String(user?.username || user?.nickname || "").toLowerCase().trim();
+      if (!uKey || uKey === "penonton") return;
+      const now = Date.now();
+      const prev = seenFollowAt.get(uKey) || 0;
+      if (now - prev < 15000) return;
+      seenFollowAt.set(uKey, now);
+      if (seenFollowAt.size > 400) {
+        const firstKey = seenFollowAt.keys().next().value;
+        seenFollowAt.delete(firstKey);
+      }
+      this.onEvent({
+        type: "tiktok_follow",
+        payload: {
+          username: user.username,
+          nickname: user.nickname,
+          avatar: user.avatar,
+          timestamp: now
+        }
+      });
+      this.onEvent({
+        type: "tiktok_viewer_active",
+        payload: { username: user.username, source: "follow", timestamp: now }
+      });
+    };
+
     if (WebcastEvent.FOLLOW) {
       conn.on(WebcastEvent.FOLLOW, (data) => {
         if (!isActive()) return;
         try {
           markPacket();
-          const user = extractUser(data);
-          this.onEvent({
-            type: "tiktok_follow",
-            payload: {
-              username: user.username,
-              nickname: user.nickname,
-              avatar: user.avatar,
-              timestamp: Date.now()
-            }
-          });
-          this.onEvent({
-            type: "tiktok_viewer_active",
-            payload: { username: user.username, source: "follow", timestamp: Date.now() }
-          });
+          emitFollowDeduped(data);
         } catch (_) {}
       });
     }
@@ -638,19 +653,19 @@ export class TikTokBridge {
       conn.on(WebcastEvent.SOCIAL, (data) => {
         if (!isActive()) return;
         try {
-          const dt = String(data?.displayType || data?.label || "").toLowerCase();
-          if (!dt.includes("follow")) return;
+          const action = Number(data?.action ?? data?.actionType ?? 0);
+          const dt = String(
+            data?.displayType ||
+            data?.common?.displayText?.key ||
+            data?.common?.displayText?.defaultPattern ||
+            data?.label ||
+            ""
+          ).toLowerCase();
+          // TikTok Webcast SocialMessage: action === 1 is ALWAYS Follow (even on localized Indonesian text!)
+          const isFollow = action === 1 || /follow|mengikuti|ikuti/.test(dt);
+          if (!isFollow) return;
           markPacket();
-          const user = extractUser(data);
-          this.onEvent({
-            type: "tiktok_follow",
-            payload: {
-              username: user.username,
-              nickname: user.nickname,
-              avatar: user.avatar,
-              timestamp: Date.now()
-            }
-          });
+          emitFollowDeduped(data);
         } catch (_) {}
       });
     }

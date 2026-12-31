@@ -359,30 +359,43 @@ export function mapScoreToJudgeExpression(score) {
   };
 }
 
-// v7.1 Custom BGM & SFX Slot Registry (Shared by Server, Audio Engine, PC Menu & Host Mobile!)
+// v8.37 Custom BGM & SFX Slot Registry — 31 Customizable Slots (BGM + Comedy + Stage/Follow + 9 Gift Tiers!)
 export const AUDIO_EVENT_SLOTS = [
-  { id: "bgm_menu",         category: "bgm", icon: "🏠", label: "BGM Main Menu" },
-  { id: "bgm_club",         category: "bgm", icon: "🎷", label: "BGM Panggung LIVE" },
-  { id: "laugh_crowd",      category: "sfx", icon: "😂", label: "Ketawa Penonton" },
-  { id: "cricket_garing",   category: "sfx", icon: "🦗", label: "Jangkrik / Garing" },
-  { id: "ba_dum_tss",       category: "sfx", icon: "🥁", label: "Ba-Dum-Tss (Rimshot)" },
-  { id: "applause",         category: "sfx", icon: "👏", label: "Tepuk Tangan" },
-  { id: "follow_alert",     category: "sfx", icon: "👤", label: "Notifikasi Follow Baru" },
-  { id: "gift_alert",       category: "sfx", icon: "🎁", label: "Notifikasi Gift" },
-  { id: "golden_siren",     category: "sfx", icon: "🏆", label: "Golden Buzzer / Piala" },
-  { id: "sultan_overdrive", category: "sfx", icon: "💎", label: "Sultan Takeover" },
-  { id: "buzzer_red",       category: "sfx", icon: "🔴", label: "Buzzer Merah" },
-  { id: "buzzer_green",     category: "sfx", icon: "🟢", label: "Buzzer Hijau / Setuju" },
-  { id: "tomato_splat",     category: "sfx", icon: "🍅", label: "Lempar Tomat" },
-  { id: "drum_roll",        category: "sfx", icon: "🪘", label: "Drum Roll (Tegang)" },
-  { id: "airhorn_mlg",      category: "sfx", icon: "📯", label: "Airhorn / Hype Horn" },
-  { id: "sad_trombone",     category: "sfx", icon: "🎺", label: "Sad Trombone (Womp-Womp)" },
-  { id: "vine_boom",        category: "sfx", icon: "💥", label: "Vine Boom / Plot Twist" },
-  { id: "crowd_gasp",       category: "sfx", icon: "😱", label: "Penonton Kaget (Gasp!)" },
-  { id: "crowd_boo",        category: "sfx", icon: "👎", label: "Penonton Soraki (Booo!)" },
-  { id: "record_scratch",   category: "sfx", icon: "💿", label: "Record Scratch (Stop!)" },
-  { id: "bruh_bonk",        category: "sfx", icon: "🔨", label: "Bonk / Kartun Kepentok" },
-  { id: "cash_register",    category: "sfx", icon: "💰", label: "Cha-Ching! (Koin Sultan)" }
+  // BGM
+  { id: "bgm_menu",              category: "bgm", group: "bgm",    icon: "🏠", label: "BGM Main Menu" },
+  { id: "bgm_club",              category: "bgm", group: "bgm",    icon: "🎷", label: "BGM Panggung LIVE" },
+  // Komedi & Reaksi
+  { id: "laugh_crowd",           category: "sfx", group: "comedy", icon: "😂", label: "Ketawa Penonton" },
+  { id: "cricket_garing",        category: "sfx", group: "comedy", icon: "🦗", label: "Jangkrik / Garing" },
+  { id: "ba_dum_tss",            category: "sfx", group: "comedy", icon: "🥁", label: "Ba-Dum-Tss (Rimshot)" },
+  { id: "applause",              category: "sfx", group: "comedy", icon: "👏", label: "Tepuk Tangan" },
+  { id: "drum_roll",             category: "sfx", group: "comedy", icon: "🪘", label: "Drum Roll (Tegang)" },
+  { id: "airhorn_mlg",           category: "sfx", group: "comedy", icon: "📯", label: "Airhorn / Hype Horn" },
+  { id: "sad_trombone",          category: "sfx", group: "comedy", icon: "🎺", label: "Sad Trombone (Womp-Womp)" },
+  { id: "vine_boom",             category: "sfx", group: "comedy", icon: "💥", label: "Vine Boom / Plot Twist" },
+  { id: "crowd_gasp",            category: "sfx", group: "comedy", icon: "😱", label: "Penonton Kaget (Gasp!)" },
+  { id: "crowd_boo",             category: "sfx", group: "comedy", icon: "👎", label: "Penonton Soraki (Booo!)" },
+  { id: "record_scratch",        category: "sfx", group: "comedy", icon: "💿", label: "Record Scratch (Stop!)" },
+  { id: "bruh_bonk",             category: "sfx", group: "comedy", icon: "🔨", label: "Bonk / Kartun Kepentok" },
+  { id: "cash_register",         category: "sfx", group: "comedy", icon: "💰", label: "Cha-Ching! (Koin Sultan)" },
+  // Panggung, Buzzer & Follow
+  { id: "follow_alert",          category: "sfx", group: "stage",  icon: "👤", label: "Notifikasi Follow Baru" },
+  { id: "golden_siren",          category: "sfx", group: "stage",  icon: "🏆", label: "Golden Buzzer / Piala" },
+  { id: "sultan_overdrive",      category: "sfx", group: "stage",  icon: "💎", label: "Sultan Takeover" },
+  { id: "buzzer_red",            category: "sfx", group: "stage",  icon: "🔴", label: "Buzzer Merah" },
+  { id: "buzzer_green",          category: "sfx", group: "stage",  icon: "🟢", label: "Buzzer Hijau / Setuju" },
+  { id: "tomato_splat",          category: "sfx", group: "stage",  icon: "🍅", label: "Lempar Tomat" },
+  // Gift Umum + 9 Tingkatan Gift Berbeda (1 Koin s/d 500++ Koin)
+  { id: "gift_alert",            category: "sfx", group: "gift",   icon: "🎁", label: "Gift Umum (Default Semua Gift)" },
+  { id: "gift_tier_skip_1",      category: "sfx", group: "gift",   icon: "🌹", label: "Gift 1–4 Koin (Rose / Salip +1)" },
+  { id: "gift_tier_skip_5",      category: "sfx", group: "gift",   icon: "🔥", label: "Gift 5–9 Koin (Salip +5)" },
+  { id: "gift_tier_skip_20",     category: "sfx", group: "gift",   icon: "⚡", label: "Gift 10–29 Koin (Boost +20)" },
+  { id: "gift_tier_vip_top1",    category: "sfx", group: "gift",   icon: "👑", label: "Gift 30–49 Koin (Auto VIP #1)" },
+  { id: "gift_tier_vip_aura",    category: "sfx", group: "gift",   icon: "✨", label: "Gift 50–99 Koin (VIP Aura)" },
+  { id: "gift_tier_auto_golden", category: "sfx", group: "gift",   icon: "🏆", label: "Gift 100–199 Koin (Auto Golden 10)" },
+  { id: "gift_tier_queue_nuke",  category: "sfx", group: "gift",   icon: "💥", label: "Gift 200–399 Koin (Reset Antrean)" },
+  { id: "gift_tier_stage_king",  category: "sfx", group: "gift",   icon: "👑", label: "Gift 400–499 Koin (Stage Takeover)" },
+  { id: "gift_tier_sultan_god",  category: "sfx", group: "gift",   icon: "💎", label: "Gift 500++ Koin (Sultan God Tier)" }
 ];
 
 // Exact 9-Tier Cumulative Gift Coin Privilege System (+1 to 500++ Sultan God Tier Overdrive!)

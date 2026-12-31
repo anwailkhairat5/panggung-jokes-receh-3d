@@ -78,7 +78,7 @@ const CERT_IP_META_PATH = path.join(CERTS_DIR, "san-ip.txt");
 const UPLOAD_AUDIO_DIR = IS_WRITABLE_ROOT
   ? BUNDLED_AUDIO_DIR
   : path.join(DATA_DIR, "uploads", "audio");
-const SERVER_BUILD_ID = `jokes-receh-v8.36-${Date.now().toString(36)}`;
+const SERVER_BUILD_ID = `jokes-receh-v8.37-${Date.now().toString(36)}`;
 
 // Process-level crash shields so a viral crowd / transient network glitch NEVER kills the LIVE server!
 process.on("unhandledRejection", (reason) => {
@@ -137,6 +137,7 @@ const DEFAULT_CONFIG = {
     judgeSpeech: { scale: 1, x: 0, y: 0 },
     scoreboard: { scale: 1, x: 0, y: 0 },
     giftAlert: { scale: 1, x: 0, y: 0 },
+    followAlert: { scale: 1, x: 0, y: 0 },
     previewDummy: false
   },
   showTopBanner: true,
@@ -189,7 +190,8 @@ const DEFAULT_CONFIG = {
   cameraFovOffset: 0,
   cameraDistanceOffset: 0,
   fypSafeMode: true,
-  silentGiftBanner: true,
+  silentGiftBanner: false,
+  hideGiftAlertInObs: false,
   hostMicMode: false,
   minCommentLength: 2,
   autoNextDelayMs: 650,
@@ -243,14 +245,15 @@ function loadAudioLibrary() {
         const parsed = JSON.parse(fs.readFileSync(p, "utf-8"));
         return {
           items: Array.isArray(parsed.items) ? parsed.items : [],
-          assignments: { ...defaultAssignments, ...(parsed.assignments || {}) }
+          assignments: { ...defaultAssignments, ...(parsed.assignments || {}) },
+          giftNameMap: parsed.giftNameMap && typeof parsed.giftNameMap === "object" ? parsed.giftNameMap : {}
         };
       }
     } catch (err) {
       console.warn(`Gagal membaca ${path.basename(p)}:`, err.message);
     }
   }
-  return { items: [], assignments: defaultAssignments };
+  return { items: [], assignments: defaultAssignments, giftNameMap: {} };
 }
 
 function saveAudioLibrary() {
@@ -512,9 +515,13 @@ app.use("/vendor/three", express.static(path.join(__dirname, "node_modules/three
   maxAge: "7d",
   immutable: true
 }));
-app.get("/js/genderUtils.js", (_req, res) => res.sendFile(path.join(__dirname, "src/genderUtils.js")));
-app.get("/js/comedyPresets.js", (_req, res) => res.sendFile(path.join(__dirname, "src/comedyPresets.js")));
-app.get("/js/safetyFilter.js", (_req, res) => res.sendFile(path.join(__dirname, "src/safetyFilter.js")));
+const sendNoCacheJs = (absPath) => (_req, res) => {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  res.sendFile(absPath);
+};
+app.get("/js/genderUtils.js", sendNoCacheJs(path.join(__dirname, "src/genderUtils.js")));
+app.get("/js/comedyPresets.js", sendNoCacheJs(path.join(__dirname, "src/comedyPresets.js")));
+app.get("/js/safetyFilter.js", sendNoCacheJs(path.join(__dirname, "src/safetyFilter.js")));
 
 // Serve newly uploaded audio from writable DATA_DIR first, then fall back to bundled public/uploads/audio
 if (UPLOAD_AUDIO_DIR !== BUNDLED_AUDIO_DIR) {
@@ -1079,6 +1086,7 @@ function applyGiftTierToEntry(entry, totalCoins, { emitFx = true, giftName = "Gi
     io.emit("gift_event", {
       tier: tier.id,
       coins: entry.giftCoins,
+      giftName,
       rankJump: tier.rankJump,
       autoTop1: tier.autoTop1,
       resetQueue: tier.resetQueue,
@@ -1288,6 +1296,8 @@ function handleGiftCoins({ username = "sultan", nickname = "Penonton VIP", avata
       bankedOnly: true,
       tier: tier?.id || "skip_1",
       coins: bankedTotal,
+      deltaCoins: delta,
+      giftName,
       spotlightAura: Boolean(tier?.spotlightAura),
       stageTakeover: Boolean(tier?.stageTakeover),
       godTier: Boolean(tier?.godTier),
@@ -2653,6 +2663,54 @@ app.post("/api/audio/library/assign", (req, res) => {
   res.json({ ok: true, library: audioLibrary });
 });
 
+app.post("/api/audio/library/gift-rule", (req, res) => {
+  const { giftName = "", itemId = null, remove = false } = req.body || {};
+  const cleanName = String(giftName || "").trim().slice(0, 48);
+  if (!cleanName) return res.status(400).json({ ok: false, error: "Nama gift kosong" });
+  if (!audioLibrary.giftNameMap || typeof audioLibrary.giftNameMap !== "object") {
+    audioLibrary.giftNameMap = {};
+  }
+  const key = cleanName.toLowerCase();
+  if (remove || !itemId) {
+    delete audioLibrary.giftNameMap[key];
+  } else {
+    if (!audioLibrary.items.some((x) => x.id === itemId)) {
+      return res.status(404).json({ ok: false, error: "Audio tidak ditemukan di library" });
+    }
+    audioLibrary.giftNameMap[key] = { giftName: cleanName, itemId };
+  }
+  saveAudioLibrary();
+  broadcastAudioLibrary();
+  res.json({ ok: true, library: audioLibrary });
+});
+
+app.post("/api/audio/library/restore-assignments", (req, res) => {
+  const { assignments = {}, giftNameMap = {} } = req.body || {};
+  const validItemIds = new Set((audioLibrary.items || []).map((x) => x.id));
+  if (assignments && typeof assignments === "object") {
+    for (const s of AUDIO_EVENT_SLOTS) {
+      const id = assignments[s.id];
+      if (id && validItemIds.has(id)) {
+        audioLibrary.assignments[s.id] = id;
+      }
+    }
+  }
+  if (giftNameMap && typeof giftNameMap === "object") {
+    if (!audioLibrary.giftNameMap) audioLibrary.giftNameMap = {};
+    for (const [k, rule] of Object.entries(giftNameMap)) {
+      if (rule?.itemId && validItemIds.has(rule.itemId)) {
+        audioLibrary.giftNameMap[String(k).toLowerCase()] = {
+          giftName: String(rule.giftName || k).slice(0, 48),
+          itemId: rule.itemId
+        };
+      }
+    }
+  }
+  saveAudioLibrary();
+  broadcastAudioLibrary();
+  res.json({ ok: true, library: audioLibrary });
+});
+
 app.post("/api/audio/library/delete", (req, res) => {
   const { id } = req.body || {};
   const idx = audioLibrary.items.findIndex((x) => x.id === id);
@@ -2661,6 +2719,11 @@ app.post("/api/audio/library/delete", (req, res) => {
 
   for (const key of Object.keys(audioLibrary.assignments)) {
     if (audioLibrary.assignments[key] === removed.id) audioLibrary.assignments[key] = null;
+  }
+  if (audioLibrary.giftNameMap) {
+    for (const key of Object.keys(audioLibrary.giftNameMap)) {
+      if (audioLibrary.giftNameMap[key]?.itemId === removed.id) delete audioLibrary.giftNameMap[key];
+    }
   }
   try {
     const fileBase = path.basename(String(removed.url || "").split("?")[0]);

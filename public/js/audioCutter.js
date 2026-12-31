@@ -3,7 +3,7 @@
 // Supports: Multi-file upload (.mp3/.wav/.ogg), Waveform Trimmer (draggable Start/End handles + numeric seconds),
 // Preview Cut, Loop Test (BGM), Save Permanent Trim, Active Slot Assignments, Custom Soundboard Pins & Stop All SFX!
 
-import { AUDIO_EVENT_SLOTS } from "./comedyPresets.js";
+import { AUDIO_EVENT_SLOTS as FALLBACK_AUDIO_EVENT_SLOTS } from "./comedyPresets.js?v=837";
 
 function esc(s) {
   return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -23,9 +23,11 @@ export class AudioLibraryCutterUI {
   constructor({
     containerEl,
     soundboardTargetEl = null,
-    getLibrary = () => ({ items: [], assignments: {} }),
+    getLibrary = () => ({ items: [], assignments: {}, giftNameMap: {} }),
+    getSlots = () => FALLBACK_AUDIO_EVENT_SLOTS,
     onLibraryUpdated = () => {},
     onTriggerSfx = () => {},
+    onTestSlot = null,
     onStopAllSfx = () => {},
     ensureAudioCtx = () => {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -35,8 +37,10 @@ export class AudioLibraryCutterUI {
     this.containerEl = containerEl;
     this.soundboardTargetEl = soundboardTargetEl;
     this.getLibrary = getLibrary;
+    this.getSlots = getSlots;
     this.onLibraryUpdated = onLibraryUpdated;
     this.onTriggerSfx = onTriggerSfx;
+    this.onTestSlot = onTestSlot;
     this.onStopAllSfx = onStopAllSfx;
     this.ensureAudioCtx = ensureAudioCtx;
 
@@ -63,8 +67,15 @@ export class AudioLibraryCutterUI {
     this.draggingHandle = null; // "start" | "end" | null
 
     this.filterCat = "all"; // "all" | "bgm" | "sfx"
+    this.slotGroupFilter = "all"; // "all" | "bgm" | "comedy" | "stage" | "gift"
     this.buildShell();
     this.render();
+  }
+
+  activeSlots() {
+    const dynamic = typeof this.getSlots === "function" ? this.getSlots() : null;
+    if (Array.isArray(dynamic) && dynamic.length >= FALLBACK_AUDIO_EVENT_SLOTS.length) return dynamic;
+    return FALLBACK_AUDIO_EVENT_SLOTS;
   }
 
   buildShell() {
@@ -133,10 +144,41 @@ export class AudioLibraryCutterUI {
           <div class="ac-msg" data-ac="ed-msg"></div>
         </div>
 
-        <!-- 3. PILIH BGM & SFX EVENT OTOMATIS (Slot Assignments) -->
+        <!-- 3. PILIH BGM & SFX EVENT OTOMATIS (31 Slot Assignments + Per-Tier Gift + Test Button!) -->
         <div class="ac-section">
-          <div class="ac-sec-title">🎯 Pilih Lagu BGM &amp; SFX Event Otomatis</div>
+          <div class="ac-sec-head" style="flex-wrap:wrap;gap:6px;">
+            <div class="ac-sec-title">🎯 Pilih Lagu BGM &amp; SFX Event Otomatis (<span data-ac="slot-count">31</span> Slot)</div>
+            <div class="ac-filter-pills">
+              <button type="button" class="ac-pill active" data-ac-sgrp="all">Semua</button>
+              <button type="button" class="ac-pill" data-ac-sgrp="bgm">🎵 BGM</button>
+              <button type="button" class="ac-pill" data-ac-sgrp="comedy">🎭 Komedi</button>
+              <button type="button" class="ac-pill" data-ac-sgrp="stage">🚨 Panggung</button>
+              <button type="button" class="ac-pill" data-ac-sgrp="gift">🎁 Per-Tier Gift</button>
+            </div>
+          </div>
           <div class="ac-assign-grid" data-ac="assign-grid"></div>
+        </div>
+
+        <!-- 3B. SFX KHUSUS PER-NAMA GIFT TIKTOK (Rose, TikTok, Finger Heart, Doughnut, Galaxy, dll.) -->
+        <div class="ac-section ac-gift-box">
+          <div class="ac-sec-title">🎁 SFX Khusus Per-Nama Gift TikTok (Tiap Gift Beda Suara!)</div>
+          <div class="ac-gift-hint">Pilih/ketik nama gift TikTok (misal <strong>Rose</strong>, <strong>TikTok</strong>, <strong>Finger Heart</strong>, <strong>Doughnut</strong>, <strong>Galaxy</strong>) lalu pasangkan audio kustom dari Library:</div>
+          <div class="ac-gift-chips">
+            <button type="button" class="ac-pill" data-ac-gchip="Rose">🌹 Rose</button>
+            <button type="button" class="ac-pill" data-ac-gchip="TikTok">🎵 TikTok</button>
+            <button type="button" class="ac-pill" data-ac-gchip="GG">⚡ GG</button>
+            <button type="button" class="ac-pill" data-ac-gchip="Finger Heart">💖 Finger Heart</button>
+            <button type="button" class="ac-pill" data-ac-gchip="Doughnut">🍩 Doughnut</button>
+            <button type="button" class="ac-pill" data-ac-gchip="Hand Heart">🫶 Hand Heart</button>
+            <button type="button" class="ac-pill" data-ac-gchip="Galaxy">🌌 Galaxy</button>
+            <button type="button" class="ac-pill" data-ac-gchip="Lion">🦁 Lion</button>
+          </div>
+          <div class="ac-gift-form">
+            <input type="text" data-ac="gift-rule-name" maxlength="42" placeholder="Nama Gift (mis: Rose)" />
+            <select data-ac="gift-rule-item"></select>
+            <button type="button" class="ac-btn gold xs" data-ac="gift-rule-add">➕ Pasang</button>
+          </div>
+          <div class="ac-gift-rules-list" data-ac="gift-rules-list"></div>
         </div>
 
         <!-- 4. DAFTAR LIBRARY BGM & SFX TERSIMPAN -->
@@ -175,6 +217,21 @@ export class AudioLibraryCutterUI {
     const canvas = this.q("wave-canvas");
 
     this.containerEl.addEventListener("click", async (e) => {
+      const sGrpBtn = e.target.closest("[data-ac-sgrp]");
+      if (sGrpBtn) {
+        this.slotGroupFilter = sGrpBtn.dataset.acSgrp || "all";
+        this.containerEl.querySelectorAll("[data-ac-sgrp]").forEach((b) => b.classList.toggle("active", b.dataset.acSgrp === this.slotGroupFilter));
+        this.renderAssignments();
+        return;
+      }
+
+      const gChip = e.target.closest("[data-ac-gchip]");
+      if (gChip) {
+        const inp = this.q("gift-rule-name");
+        if (inp) { inp.value = gChip.dataset.acGchip || ""; inp.focus(); }
+        return;
+      }
+
       const fBtn = e.target.closest("[data-ac-filter]");
       if (fBtn) {
         this.filterCat = fBtn.dataset.acFilter;
@@ -190,6 +247,19 @@ export class AudioLibraryCutterUI {
       if (act === "upload-bgm" || act === "upload-sfx") {
         this.categoryVal = act === "upload-bgm" ? "bgm" : "sfx";
         if (fileInp) { fileInp.value = ""; fileInp.click(); }
+      } else if (act === "slot-test") {
+        const sid = btn.dataset.slot;
+        if (sid) {
+          if (this.onTestSlot) this.onTestSlot(sid);
+          else this.onTriggerSfx?.({ slotId: sid });
+        }
+      } else if (act === "gift-rule-add") {
+        const gName = String(this.q("gift-rule-name")?.value || "").trim();
+        const itemId = String(this.q("gift-rule-item")?.value || "").trim();
+        if (gName && itemId) await this.saveGiftRule(gName, itemId, false);
+      } else if (act === "gift-rule-del") {
+        const gName = String(btn.dataset.gname || "").trim();
+        if (gName) await this.saveGiftRule(gName, null, true);
       } else if (act === "stop-all") {
         this.stopPreview();
         this.onStopAllSfx?.();
@@ -294,7 +364,7 @@ export class AudioLibraryCutterUI {
     const sel = this.q("ed-slot");
     if (!sel) return;
     const cat = this.categoryVal;
-    const filtered = AUDIO_EVENT_SLOTS.filter((s) => s.category === cat);
+    const filtered = this.activeSlots().filter((s) => s.category === cat);
     sel.innerHTML = `<option value="">— Simpan di Library saja —</option>` + filtered.map((s) =>
       `<option value="${s.id}">${s.icon} ${esc(s.label)}</option>`
     ).join("");
@@ -584,6 +654,19 @@ export class AudioLibraryCutterUI {
     }
   }
 
+  async saveGiftRule(giftName, itemId, remove = false) {
+    const r = await fetch("/api/audio/library/gift-rule", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ giftName, itemId: itemId || null, remove })
+    }).then((x) => x.json()).catch(() => null);
+    if (r?.ok) {
+      if (!remove && this.q("gift-rule-name")) this.q("gift-rule-name").value = "";
+      this.onLibraryUpdated?.(r.library);
+      this.render();
+    }
+  }
+
   async togglePin(itemId) {
     const lib = this.getLibrary();
     const item = (lib.items || []).find((x) => x.id === itemId);
@@ -626,6 +709,7 @@ export class AudioLibraryCutterUI {
 
   render() {
     this.renderAssignments();
+    this.renderGiftRules();
     this.renderLibraryList();
     this.renderSoundboard();
   }
@@ -636,18 +720,69 @@ export class AudioLibraryCutterUI {
     const lib = this.getLibrary();
     const items = lib.items || [];
     const assigns = lib.assignments || {};
+    const allSlots = this.activeSlots();
+    if (this.q("slot-count")) this.q("slot-count").textContent = String(allSlots.length);
 
-    el.innerHTML = AUDIO_EVENT_SLOTS.map((slot) => {
+    const visibleSlots = this.slotGroupFilter === "all"
+      ? allSlots
+      : allSlots.filter((s) => (s.group || (s.category === "bgm" ? "bgm" : "comedy")) === this.slotGroupFilter);
+
+    el.innerHTML = visibleSlots.map((slot) => {
       const choices = items.filter((it) => it.category === slot.category || slot.category === "sfx");
       const current = assigns[slot.id] || "";
+      const testBtn = slot.category === "sfx"
+        ? `<button type="button" class="ac-slot-play" data-ac="slot-test" data-slot="${slot.id}" title="Tes suara ${esc(slot.label)}">▶</button>`
+        : "";
       return `
-        <label class="ac-assign-row">
+        <div class="ac-assign-row">
           <span>${slot.icon} ${esc(slot.label)}</span>
-          <select data-ac-assign="${slot.id}">
-            <option value="">✨ Default Bawaan</option>
-            ${choices.map((it) => `<option value="${it.id}" ${it.id === current ? "selected" : ""}>${it.category === "bgm" ? "🎵" : "💥"} ${esc(it.name)} (${fmtSec(it.startSec)}–${fmtSec(it.endSec)})</option>`).join("")}
-          </select>
-        </label>
+          <div class="ac-slot-ctrl">
+            <select data-ac-assign="${slot.id}">
+              <option value="">✨ Default Bawaan</option>
+              ${choices.map((it) => `<option value="${it.id}" ${it.id === current ? "selected" : ""}>${it.category === "bgm" ? "🎵" : "💥"} ${esc(it.name)} (${fmtSec(it.startSec)}–${fmtSec(it.endSec)})</option>`).join("")}
+            </select>
+            ${testBtn}
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  renderGiftRules() {
+    const sel = this.q("gift-rule-item");
+    const listEl = this.q("gift-rules-list");
+    const lib = this.getLibrary();
+    const items = lib.items || [];
+    const map = lib.giftNameMap || {};
+    if (sel) {
+      const prev = sel.value;
+      sel.innerHTML = items.length
+        ? `<option value="">— Pilih SFX dari Library —</option>` + items.map((it) =>
+            `<option value="${it.id}">${it.category === "bgm" ? "🎵" : "💥"} ${esc(it.name)} (${fmtSec(it.startSec)}–${fmtSec(it.endSec)})</option>`
+          ).join("")
+        : `<option value="">(Upload SFX dulu di atas)</option>`;
+      if (prev) sel.value = prev;
+    }
+    if (!listEl) return;
+    const entries = Object.values(map).filter((r) => r && r.giftName && r.itemId);
+    if (entries.length === 0) {
+      listEl.innerHTML = `<div class="ac-empty">Belum ada aturan nama gift khusus. Jika kosong, gift otomatis pakai SFX Per-Tier Gift di atas.</div>`;
+      return;
+    }
+    listEl.innerHTML = entries.map((rule) => {
+      const item = items.find((x) => x.id === rule.itemId);
+      const audioLabel = item ? `${item.name} (${fmtSec(item.startSec)}–${fmtSec(item.endSec)})` : "(Audio terhapus)";
+      return `
+        <div class="ac-gift-rule-row">
+          <div class="ac-item-info">
+            <div class="ac-item-name">🎁 ${esc(rule.giftName)}</div>
+            <div class="ac-item-sub">→ 🔊 ${esc(audioLabel)}</div>
+          </div>
+          <div class="ac-item-btns">
+            ${item ? `<button type="button" class="ac-btn subtle xs" data-ac="item-play" data-id="${item.id}" title="Tes SFX">▶</button>` : ""}
+            <button type="button" class="ac-btn red xs" data-ac="gift-rule-del" data-gname="${esc(rule.giftName)}" title="Hapus aturan">🗑</button>
+          </div>
+        </div>
       `;
     }).join("");
   }

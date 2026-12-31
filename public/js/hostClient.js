@@ -7,14 +7,14 @@ import { SlideUpDrawer } from "./livePreviewShell.js";
 import { NativeStagePreview3D } from "./nativeStagePreview.js";
 import { CharacterCustomizer3D, buildDefaultAppearance } from "./customizer3d.js";
 import { bindLocalGfxModal } from "./localGfxPrefs.js";
-import { AudioLibraryCutterUI } from "./audioCutter.js";
+import { AudioLibraryCutterUI } from "./audioCutter.js?v=837";
 import { checkIncomingComment } from "./safetyFilter.js";
 import {
   JUDGE_CHARACTER_CATALOG,
   CUSTOMIZER_OPTIONS,
   SIMULATOR_JOKE_SAMPLES,
   mapScoreToJudgeExpression
-} from "./comedyPresets.js";
+} from "./comedyPresets.js?v=837";
 
 const $ = (id) => document.getElementById(id);
 

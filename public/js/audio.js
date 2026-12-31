@@ -11,7 +11,7 @@ export class ComedyAudioEngine {
     this.bgmBufferCache = new Map();
     this.customBufferCache = new Map();
     this.customAudio = {};
-    this.audioLibrary = { items: [], assignments: {} };
+    this.audioLibrary = { items: [], assignments: {}, giftNameMap: {} };
     this.bgmScene = "stage"; // "menu" | "stage"
     this._activeBgmKey = "";
     this.onSfxTriggered = null; // Optional sync callback for Master Stage -> /juri & /host!
@@ -117,9 +117,26 @@ export class ComedyAudioEngine {
     if (!lib || typeof lib !== "object") return;
     this.audioLibrary = {
       items: Array.isArray(lib.items) ? lib.items : [],
-      assignments: lib.assignments && typeof lib.assignments === "object" ? lib.assignments : {}
+      assignments: lib.assignments && typeof lib.assignments === "object" ? lib.assignments : {},
+      giftNameMap: lib.giftNameMap && typeof lib.giftNameMap === "object" ? lib.giftNameMap : {}
     };
     this.syncBgm();
+  }
+
+  findGiftNameSfxItemId(giftName = "") {
+    const clean = String(giftName || "").trim().toLowerCase();
+    if (!clean) return null;
+    const map = this.audioLibrary?.giftNameMap || {};
+    const exact = map[clean];
+    if (exact?.itemId && this.getLibraryItemById(exact.itemId)) return exact.itemId;
+    // Partial match fallback (e.g. rule "rose" matches "Rose x5" or "TikTok Rose")
+    for (const [k, rule] of Object.entries(map)) {
+      if (!k || !rule?.itemId) continue;
+      if ((clean.includes(k) || k.includes(clean)) && this.getLibraryItemById(rule.itemId)) {
+        return rule.itemId;
+      }
+    }
+    return null;
   }
 
   setBgmScene(scene = "stage") {
@@ -853,7 +870,19 @@ export class ComedyAudioEngine {
         return;
       }
 
-      const fallbackSlot = slotId === "gift_alert" ? "coin_ding" : slotId;
+      const giftFallbackMap = {
+        gift_alert: "coin_ding",
+        gift_tier_skip_1: "coin_ding",
+        gift_tier_skip_5: "cash_register",
+        gift_tier_skip_20: "lightning_boost",
+        gift_tier_vip_top1: "vip_entrance",
+        gift_tier_vip_aura: "vip_entrance",
+        gift_tier_auto_golden: "golden_fanfare",
+        gift_tier_queue_nuke: "golden_fanfare",
+        gift_tier_stage_king: "sultan_overdrive",
+        gift_tier_sultan_god: "sultan_overdrive"
+      };
+      const fallbackSlot = giftFallbackMap[slotId] || slotId;
       const buf = this.renderBuiltInSfxBuffer(ctx, fallbackSlot, { score });
       const src = ctx.createBufferSource();
       const gain = ctx.createGain();

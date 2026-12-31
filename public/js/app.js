@@ -7,7 +7,7 @@ import { ComedyAudioEngine } from "./audio.js";
 import { LiveMicVoiceEngine } from "./rtcVoice.js";
 import { CharacterCustomizer3D, buildDefaultAppearance } from "./customizer3d.js";
 import { JUDGE_AVATAR_PRESETS } from "./characters.js";
-import { AudioLibraryCutterUI } from "./audioCutter.js";
+import { AudioLibraryCutterUI } from "./audioCutter.js?v=837";
 import {
   JUDGES_ROSTER,
   JUDGE_CHARACTER_CATALOG,
@@ -15,9 +15,10 @@ import {
   JUDGE_EXPRESSION_BUTTONS,
   VERDICT_META,
   SIMULATOR_JOKE_SAMPLES,
+  AUDIO_EVENT_SLOTS,
   mapScoreToJudgeExpression,
   resolveEffectiveAiJudges
-} from "./comedyPresets.js";
+} from "./comedyPresets.js?v=837";
 
 const params = new URLSearchParams(window.location.search);
 const IS_OBS = params.get("obs") === "1";
@@ -40,12 +41,14 @@ const OBS_LAYOUT_TARGETS = {
   jokeCard: { id: "joke-card", label: "Kartu Jokes" },
   judgeSpeech: { id: "judge-speech-box", label: "Dialog Juri" },
   scoreboard: { id: "scoreboard-hud", label: "Papan Skor" },
-  giftAlert: { id: "gift-alert", label: "Alert Gift" }
+  giftAlert: { id: "gift-alert", label: "Alert Gift" },
+  followAlert: { id: "follow-alert", label: "Alert Follow" }
 };
 let selectedObsLayoutKey = "topBanner";
 let _obsLayoutSaveTimer = null;
 let _obsDummyPreviewActive = false;
-let audioLibraryState = { items: [], assignments: {} };
+let audioLibraryState = { items: [], assignments: {}, giftNameMap: {} };
+let serverAudioSlots = AUDIO_EVENT_SLOTS;
 let audioCutterUI = null;
 let socket = null;
 let clientBuildId = null;
@@ -485,7 +488,7 @@ function showFollowToast({ username = "penonton", nickname = "", avatar = "" } =
 }
 
 function showGiftToast({ title, subtitle, godTier = false }) {
-  if (appConfig.silentGiftBanner && IS_OBS) return;
+  if (appConfig.hideGiftAlertInObs && IS_OBS) return;
   if (!giftAlert) return;
   giftAlertTitle.textContent = title || "🎁 GIFT LIVE!";
   giftAlertSub.textContent = subtitle || "";
@@ -587,9 +590,16 @@ function applyObsUiLayout(rawLayout = appConfig.obsUiLayout) {
       if (giftAlertSub) giftAlertSub.textContent = "Geser slider Posisi & Skala untuk mengatur letak alert!";
       giftAlert.classList.remove("hidden");
     }
+    if (followAlert?.classList.contains("hidden")) {
+      followAlert.dataset.obsDummyShown = "1";
+      if (followAlertAvatar) followAlertAvatar.innerHTML = "<span>F</span>";
+      if (followAlertTitle) followAlertTitle.textContent = "🎉 @contoh_follower BARU FOLLOW!";
+      if (followAlertSub) followAlertSub.textContent = "Preview Alert Follow — geser Posisi & Skala di tab Alert Follow!";
+      followAlert.classList.remove("hidden");
+    }
   } else if (!wantDummy && _obsDummyPreviewActive) {
     _obsDummyPreviewActive = false;
-    for (const el of [jokeCard, judgeSpeechBox, scoreBoardHud, giftAlert]) {
+    for (const el of [jokeCard, judgeSpeechBox, scoreBoardHud, giftAlert, followAlert]) {
       if (el && el.dataset.obsDummyShown === "1") {
         delete el.dataset.obsDummyShown;
         el.classList.add("hidden");
@@ -2432,18 +2442,38 @@ function bindAllSpaUiControls() {
     socket?.emit("host_sfx", { action: "stop_all" });
   });
 
-  // Mount v7.1 Custom BGM/SFX Library & Waveform Cutter inside Settings > Audio (Host Only!)
+  // Mount v8.37 Custom BGM/SFX Library & Waveform Cutter (31 Slots + Per-Tier Gift + Per-Gift Name SFX!)
+  const AUDIO_ASSIGN_BACKUP_KEY = "pjr_audio_assign_backup_v1";
+  const saveAudioAssignBackup = (lib) => {
+    if (IS_OBS || DEBUG_POSE || !lib) return;
+    try {
+      localStorage.setItem(AUDIO_ASSIGN_BACKUP_KEY, JSON.stringify({
+        assignments: lib.assignments || {},
+        giftNameMap: lib.giftNameMap || {},
+        savedAt: Date.now()
+      }));
+    } catch (_) {}
+  };
+  window.__saveAudioAssignBackup = saveAudioAssignBackup;
+
   if (!IS_OBS && $("pc-audio-library-mount")) {
     audioCutterUI = new AudioLibraryCutterUI({
       containerEl: $("pc-audio-library-mount"),
       getLibrary: () => audioLibraryState,
+      getSlots: () => serverAudioSlots,
       onLibraryUpdated: (lib) => {
-        audioLibraryState = lib || { items: [], assignments: {} };
+        audioLibraryState = lib || { items: [], assignments: {}, giftNameMap: {} };
         audio.setAudioLibrary(audioLibraryState);
+        saveAudioAssignBackup(audioLibraryState);
       },
-      onTriggerSfx: ({ itemId }) => {
+      onTriggerSfx: ({ itemId, slotId }) => {
         unlockAllAudio();
-        socket?.emit("host_sfx", { itemId });
+        if (itemId) socket?.emit("host_sfx", { itemId });
+        else if (slotId) socket?.emit("host_sfx", { slotId });
+      },
+      onTestSlot: (slotId) => {
+        unlockAllAudio();
+        audio.playSfx(slotId, { bypassMute: true, keepOverlap: true, syncBroadcast: false });
       },
       onStopAllSfx: () => {
         audio.stopAllSfx();
@@ -2827,10 +2857,34 @@ function connectSocketIO() {
     }
     clientBuildId = p.buildId;
     applyConfigFromServer(p.config || {});
+    if (Array.isArray(p.audioEventSlots) && p.audioEventSlots.length > 0) {
+      serverAudioSlots = p.audioEventSlots;
+    }
     if (p.audioLibrary) {
       audioLibraryState = p.audioLibrary;
       audio.setAudioLibrary(audioLibraryState);
       audioCutterUI?.render();
+    }
+    // Auto-restore Host's custom SFX slot assignments & Per-Gift Name SFX rules after cloud restart!
+    if (!IS_OBS && !DEBUG_POSE && p.configIsFreshDefault) {
+      try {
+        const rawAud = localStorage.getItem("pjr_audio_assign_backup_v1");
+        if (rawAud) {
+          const parsedAud = JSON.parse(rawAud);
+          const hasRules = Object.values(parsedAud?.assignments || {}).some(Boolean)
+            || Object.keys(parsedAud?.giftNameMap || {}).length > 0;
+          if (hasRules) {
+            fetch("/api/audio/library/restore-assignments", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                assignments: parsedAud.assignments || {},
+                giftNameMap: parsedAud.giftNameMap || {}
+              })
+            }).catch(() => {});
+          }
+        }
+      } catch (_) {}
     }
     obsCount = Number(p.stage?.obsCount || 0);
     syncMirrorMute();
@@ -3110,11 +3164,24 @@ function connectSocketIO() {
   socket.on("stage_reset", resetVisualStage);
 
   // Full 9-Tier Cumulative Gift Coin VFX Engine (+1 to 500++ SULTAN GOD TIER!)
+  // Custom SFX Priority: 1) Exact/Partial Gift Name Rule -> 2) Per-Tier Gift Slot -> 3) General Gift/Sultan Slot -> 4) Built-in!
   socket.on("gift_event", (g = {}) => {
     showGiftToast({ title: g.title, subtitle: g.subtitle, godTier: Boolean(g.godTier) });
     const coins = Number(g.coins || 1);
+    const tierSlot = g.tier ? `gift_tier_${g.tier}` : "";
+    const giftNameItemId = audio.findGiftNameSfxItemId(g.giftName || "");
+    const playGiftSfxWithPriority = (defaultSlotId) => {
+      if (giftNameItemId) {
+        audio.playLibraryItem(giftNameItemId, { keepOverlap: true, syncBroadcast: true });
+      } else if (tierSlot && audio.getAssignedLibraryItem(tierSlot)) {
+        audio.playSfx(tierSlot, { keepOverlap: true });
+      } else {
+        audio.playSfx(defaultSlotId, { keepOverlap: true });
+      }
+    };
+
     if (g.godTier || coins >= 500) {
-      audio.playSfx("sultan_overdrive", { keepOverlap: true });
+      playGiftSfxWithPriority("sultan_overdrive");
       stage.setVipCarpet(true, true);
       stage.triggerCameraShake(0.32, 1.3);
       stage.triggerAllJudgesStandingOvation();
@@ -3123,28 +3190,28 @@ function connectSocketIO() {
       stage.spawnFireworksBurst(5);
       jokeCard?.classList.add("sultan-god-frame");
     } else if (g.stageTakeover || coins >= 400) {
-      audio.playSfx("sultan_overdrive", { keepOverlap: true });
+      playGiftSfxWithPriority("sultan_overdrive");
       stage.setVipCarpet(true, false);
       stage.triggerCameraShake(0.18, 0.7);
       stage.spawnFireworksBurst(3);
       stage.spawnConfettiBurst(48);
     } else if (g.resetQueue || coins >= 200) {
-      audio.playSfx("golden_fanfare", { keepOverlap: true });
+      playGiftSfxWithPriority("golden_fanfare");
       stage.triggerImpactFlash(1.1);
       stage.spawnCoinMeteorShower(28);
       stage.spawnConfettiBurst(38);
     } else if (g.forceGolden10 || coins >= 100) {
-      audio.playSfx("vip_entrance", { keepOverlap: true });
+      playGiftSfxWithPriority("vip_entrance");
       stage.spawnConfettiBurst(36);
       stage.spawnCoinMeteorShower(18);
     } else if (g.spotlightAura || coins >= 50) {
-      audio.playSfx("vip_entrance", { keepOverlap: true });
+      playGiftSfxWithPriority("vip_entrance");
       stage.spawnConfettiBurst(24);
     } else if (coins >= 10) {
-      audio.playSfx(audio.getAssignedLibraryItem("gift_alert") ? "gift_alert" : "lightning_boost", { keepOverlap: true });
+      playGiftSfxWithPriority(audio.getAssignedLibraryItem("gift_alert") ? "gift_alert" : "lightning_boost");
       stage.triggerImpactFlash(0.6);
     } else {
-      audio.playSfx(audio.getAssignedLibraryItem("gift_alert") ? "gift_alert" : "coin_ding", { keepOverlap: true });
+      playGiftSfxWithPriority(audio.getAssignedLibraryItem("gift_alert") ? "gift_alert" : "coin_ding");
     }
   });
 
