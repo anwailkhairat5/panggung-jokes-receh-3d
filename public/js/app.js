@@ -591,6 +591,7 @@ function syncObsLayoutEditorControls() {
 
 function commitObsLayoutChange(nextLayout, immediate = false) {
   appConfig = { ...appConfig, obsUiLayout: nextLayout };
+  persistHostConfigBackup(appConfig);
   applyObsUiLayout(nextLayout);
   syncObsLayoutEditorControls();
   clearTimeout(_obsLayoutSaveTimer);
@@ -1665,8 +1666,57 @@ function renderElevenLabsCredits(info = {}) {
   }
 }
 
+const HOST_CONFIG_BACKUP_KEY = "pjr_host_config_backup_v1";
+const HOST_CONFIG_BACKUP_FIELDS = [
+  "showTitle", "showSubtitle", "ledIdleTitle", "ledIdleSubtitle",
+  "deskBoardTitle", "deskBoardSubtitle", "deskTheme", "customAiJudges",
+  "judgePresetId", "judgeMode", "adminJudgeName", "adminJudgeRole",
+  "adminJudgeAvatarId", "adminJudgeAppearance",
+  "tiktokUsername", "autoReconnectTikTok", "aiProvider", "aiModel",
+  "contestantTtsProvider", "judgeTtsProvider", "elevenlabsModel",
+  "contestantVoiceEnabled", "judgeVoiceEnabled",
+  "bgmVolume", "sfxVolume", "hostMicMode", "desktopMonitorVoiceWithObs",
+  "graphicsQuality", "motionBlurEnabled", "enableDoF", "enableBloom",
+  "enablePlanarReflection", "dprScale", "cameraFovOffset", "cameraDistanceOffset",
+  "showViewerAvatar", "showViewerUsername", "showTopBanner",
+  "showLiveTelemetry", "showLiveActivityFeed", "onlyJokesMode",
+  "judgingCountdownSec", "judgeTurnMode", "judgeTurnAutoSec", "obsUiLayout"
+];
+
+function persistHostConfigBackup(cfg = appConfig) {
+  if (IS_OBS || DEBUG_POSE || !cfg || typeof cfg !== "object") return;
+  try {
+    let existing = {};
+    try { existing = JSON.parse(localStorage.getItem(HOST_CONFIG_BACKUP_KEY) || "{}") || {}; } catch (_) {}
+    const next = { ...existing };
+    for (const k of HOST_CONFIG_BACKUP_FIELDS) {
+      if (cfg[k] !== undefined) {
+        if (k === "obsUiLayout" && cfg[k] && typeof cfg[k] === "object") {
+          next[k] = { ...cfg[k], previewDummy: false };
+        } else {
+          next[k] = cfg[k];
+        }
+      }
+    }
+    localStorage.setItem(HOST_CONFIG_BACKUP_KEY, JSON.stringify(next));
+  } catch (_) {}
+}
+
+function loadHostConfigBackup() {
+  if (IS_OBS || DEBUG_POSE) return null;
+  try {
+    const raw = localStorage.getItem(HOST_CONFIG_BACKUP_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 function saveConfigPatch(patch) {
   appConfig = { ...appConfig, ...patch };
+  persistHostConfigBackup(appConfig);
   stage.applyGraphicsSettings(appConfig);
   audio.setVolumes({ bgmVolume: appConfig.bgmVolume, sfxVolume: appConfig.sfxVolume });
   audio.setHostMicMode(appConfig.hostMicMode);
@@ -1895,6 +1945,8 @@ function bindAllSpaUiControls() {
   });
   $("btn-menu-play-ai")?.addEventListener("click", async () => {
     unlockAllAudio();
+    appConfig.judgeMode = "ai";
+    persistHostConfigBackup(appConfig);
     await fetch("/api/room/mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "ai" }) });
     setAppScreen("stage");
   });
@@ -1909,6 +1961,8 @@ function bindAllSpaUiControls() {
   });
   $("btn-menu-director-standby")?.addEventListener("click", async () => {
     unlockAllAudio();
+    appConfig.judgeMode = "live_panel";
+    persistHostConfigBackup(appConfig);
     await fetch("/api/room/mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "live_panel" }) });
     setAppScreen("stage");
   });
@@ -2605,7 +2659,29 @@ function connectSocketIO() {
     updateStatsUI(p.stage || {});
     if (p.room) syncRoomToStage(p.room);
     if (!IS_OBS && !DEBUG_POSE) {
-      // Auto-restore Host's ElevenLabs API Key from Desktop localStorage if cloud server restarted/redeployed!
+      // 1) Auto-restore ALL Host custom settings from Desktop localStorage if cloud server restarted/redeployed fresh!
+      const backupCfg = loadHostConfigBackup();
+      if (p.configIsFreshDefault && backupCfg) {
+        appConfig = { ...appConfig, ...backupCfg };
+        applyConfigFromServer(appConfig);
+        fetch("/api/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(backupCfg)
+        }).catch(() => {});
+        if (backupCfg.judgeMode === "ai" || backupCfg.judgeMode === "live_panel") {
+          fetch("/api/room/mode", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mode: backupCfg.judgeMode })
+          }).catch(() => {});
+        }
+      } else if (!backupCfg && p.config) {
+        // Seed local backup from active server config on first run
+        persistHostConfigBackup(p.config);
+      }
+
+      // 2) Auto-restore Host's ElevenLabs API Key from Desktop localStorage if cloud server restarted/redeployed!
       let savedElKey = "";
       try { savedElKey = String(localStorage.getItem("pjr_host_el_key") || "").trim(); } catch (_) {}
       if (!p.config?.hasElevenLabsKey && savedElKey) {

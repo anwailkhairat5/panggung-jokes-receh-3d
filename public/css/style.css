@@ -1877,18 +1877,14 @@ body.obs-mode .judge-context-chip {
 .joke-cta-ticker.hidden { display: none !important; }
 body.hud-hidden:not(.obs-mode) #joke-cta-ticker { opacity: 0; }
 .cta-marquee-track {
-  white-space: nowrap;
-  display: inline-block;
-  animation: ctaSlowScroll 18s linear infinite;
-}
-@keyframes ctaSlowScroll {
-  0% { transform: translateX(12%); }
-  100% { transform: translateX(-32%); }
+  white-space: normal;
+  display: block;
+  line-height: 1.25;
 }
 body.obs-mode .joke-cta-ticker {
   width: 92cqw;
-  padding: 1.1cqw 2.2cqw;
-  font-size: 2.2cqw;
+  padding: 1.1cqw 2.0cqw;
+  font-size: 2.05cqw;
   border-width: 0.25cqw;
   background: rgba(10, 6, 22, 0.8);
 }

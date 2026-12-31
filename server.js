@@ -78,7 +78,7 @@ const CERT_IP_META_PATH = path.join(CERTS_DIR, "san-ip.txt");
 const UPLOAD_AUDIO_DIR = IS_WRITABLE_ROOT
   ? BUNDLED_AUDIO_DIR
   : path.join(DATA_DIR, "uploads", "audio");
-const SERVER_BUILD_ID = `jokes-receh-v8.32-${Date.now().toString(36)}`;
+const SERVER_BUILD_ID = `jokes-receh-v8.33-${Date.now().toString(36)}`;
 
 // Process-level crash shields so a viral crowd / transient network glitch NEVER kills the LIVE server!
 process.on("unhandledRejection", (reason) => {
@@ -196,6 +196,8 @@ const DEFAULT_CONFIG = {
   customAudio: {}
 };
 
+let configLoadedFromDisk = false;
+
 function loadConfig() {
   try {
     if (fs.existsSync(CONFIG_PATH)) {
@@ -207,15 +209,18 @@ function loadConfig() {
       if (!merged.groqApiKey && process.env.GROQ_API_KEY) merged.groqApiKey = process.env.GROQ_API_KEY;
       if (!merged.openaiApiKey && process.env.OPENAI_API_KEY) merged.openaiApiKey = process.env.OPENAI_API_KEY;
       if (!merged.eulerApiKey && process.env.EULER_API_KEY) merged.eulerApiKey = process.env.EULER_API_KEY;
+      configLoadedFromDisk = true;
       return merged;
     }
   } catch (err) {
     console.warn("Gagal membaca config.json, memakai default:", err.message);
   }
+  configLoadedFromDisk = false;
   return { ...DEFAULT_CONFIG };
 }
 
 function saveConfig(cfg) {
+  configLoadedFromDisk = true;
   try {
     fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2), "utf-8");
   } catch (err) {
@@ -908,11 +913,68 @@ function commitVerdict(entryId, scoresOverride = null, initialAuto = false) {
     io.emit("verdict_reveal", { entryId: current.id, evaluation: evalData });
   }
   broadcastStageSnapshot();
+  armRoundWatchdog(current.id);
+}
+
+// ============================================================================
+// SELF-HEALING ROUND WATCHDOG (Zero Infinite Deadlocks if OBS/Desktop Reloads!)
+// If no show_cue / master_lipsync heartbeat arrives for 20s (or >75s total in AI mode),
+// automatically release the stuck contestant and advance the queue!
+// ============================================================================
+let roundHeartbeatTimer = null;
+let roundHardCapTimer = null;
+let _watchedEntryId = null;
+
+function clearRoundWatchdog() {
+  clearTimeout(roundHeartbeatTimer);
+  clearTimeout(roundHardCapTimer);
+  roundHeartbeatTimer = null;
+  roundHardCapTimer = null;
+  _watchedEntryId = null;
+}
+
+function armRoundWatchdog(entryId, idleMs = 20000) {
+  clearRoundWatchdog();
+  if (!entryId) return;
+  _watchedEntryId = entryId;
+  const isWaitingForHumans = appConfig.judgeMode === "live_panel" && (judgeRoom.judges.length > 0);
+  const effectiveIdle = isWaitingForHumans ? 45000 : idleMs;
+  roundHeartbeatTimer = setTimeout(() => {
+    if (stageState.current && stageState.current.id === entryId) {
+      if (judgeRoom.judgingActive || judgeRoom.talkingPhase) return;
+      console.warn(`[WATCHDOG] Round ${entryId} idle >${effectiveIdle}ms without stage heartbeat — auto-advancing queue!`);
+      finishCurrentContestant(entryId);
+    }
+  }, effectiveIdle);
+  if (!isWaitingForHumans) {
+    roundHardCapTimer = setTimeout(() => {
+      if (stageState.current && stageState.current.id === entryId) {
+        console.warn(`[WATCHDOG] Round ${entryId} exceeded 75s ceiling — auto-advancing queue!`);
+        finishCurrentContestant(entryId);
+      }
+    }, 75000);
+  }
+}
+
+function touchRoundHeartbeat() {
+  const curId = stageState.current?.id;
+  if (!curId || curId !== _watchedEntryId) return;
+  clearTimeout(roundHeartbeatTimer);
+  const isWaitingForHumans = appConfig.judgeMode === "live_panel" && (judgeRoom.judges.length > 0);
+  const effectiveIdle = isWaitingForHumans ? 45000 : 20000;
+  roundHeartbeatTimer = setTimeout(() => {
+    if (stageState.current && stageState.current.id === curId) {
+      if (judgeRoom.judgingActive || judgeRoom.talkingPhase) return;
+      console.warn(`[WATCHDOG] Round ${curId} stalled mid-round — auto-advancing queue!`);
+      finishCurrentContestant(curId);
+    }
+  }, effectiveIdle);
 }
 
 function finishCurrentContestant(entryId = null) {
   if (!stageState.current) return;
   if (entryId && stageState.current.id !== entryId) return;
+  clearRoundWatchdog();
   clearTimeout(manualFallbackTimer);
   clearTimeout(autoNextTimer);
   stageState.current = null;
@@ -1592,6 +1654,7 @@ io.on("connection", (socket) => {
   socket.emit("init", {
     socketId: socket.id,
     buildId: SERVER_BUILD_ID,
+    configIsFreshDefault: !configLoadedFromDisk,
     config: getSafePublicConfig(),
     judges: JUDGES_ROSTER,
     characterCatalog: JUDGE_CHARACTER_CATALOG,
@@ -2041,11 +2104,13 @@ io.on("connection", (socket) => {
   // --- v8.5 EXACT MASTER -> MIRROR SHOW TIMELINE & LIP-SYNC RELAY (Zero Delay / Zero Desync!) ---
   socket.on("show_cue", (cue = {}) => {
     if (!cue || typeof cue !== "object" || !cue.type) return;
+    touchRoundHeartbeat();
     socket.broadcast.emit("show_cue", cue);
   });
 
   socket.on("master_lipsync", (payload = {}) => {
     if (!payload || typeof payload !== "object") return;
+    touchRoundHeartbeat();
     socket.broadcast.emit("master_lipsync", {
       role: String(payload.role || "none"),
       amp: Math.max(0, Math.min(1, Number(payload.amp || 0)))
@@ -2083,6 +2148,10 @@ io.on("connection", (socket) => {
       io.emit("rtc_peer_left", { socketId: socket.id });
     }
     io.emit("obs_clients", { obsCount: getObsCount() });
+    // If an active stage/OBS client disconnected mid-round, shorten watchdog to recover within 6s!
+    if (stageState.current && (role === "stage") && !judgeRoom.judgingActive && !judgeRoom.talkingPhase) {
+      armRoundWatchdog(stageState.current.id, 6500);
+    }
   });
 });
 
@@ -2339,6 +2408,7 @@ app.post("/api/stage/manual-score", (req, res) => {
 });
 
 app.post("/api/stage/skip", (_req, res) => {
+  clearRoundWatchdog();
   clearTimeout(manualFallbackTimer);
   clearTimeout(autoNextTimer);
   stageState.current = null;
@@ -2367,6 +2437,7 @@ app.post("/api/stage/clear-queue", (_req, res) => {
 });
 
 app.post("/api/stage/reset", (_req, res) => {
+  clearRoundWatchdog();
   clearTimeout(manualFallbackTimer);
   clearTimeout(autoNextTimer);
   stageState.queue = [];
