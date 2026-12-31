@@ -1,0 +1,30 @@
+============================================================
+  PANGGUNG JOKES RECEH 3D — PANDUAN PAKAI LIVE (9:16)
+============================================================
+
+1. CARA MENJALANKAN:
+   - Klik 2x file "MULAI-LIVE.bat" (atau jalankan "npm start" di terminal).
+   - Host Dashboard terbuka di: http://localhost:3001/
+
+2. PASANG DI TIKTOK LIVE STUDIO / OBS (FORMAT VERTIKAL 9:16):
+   - Tambahkan sumber "Browser / Tautan Web" di OBS atau TikTok LIVE Studio.
+   - URL Master 9:16 : http://127.0.0.1.nip.io:3001/?obs=1
+   - Ukuran           : 1080 x 1920 (atau 720 x 1280)
+   - Centang kontrol audio lewat OBS agar suara TTS & SFX jernih.
+   - Saat OBS terbuka, Host Dashboard otomatis masuk Mirror Mode (mute lokal)
+     supaya audio TIDAK pernah dobel!
+   - Mode Landscape 16:9: http://127.0.0.1.nip.io:3001/?obs=1&layout=landscape
+
+3. REMOTE LEWAT HP (WIFI SATU JARINGAN):
+   - Buka http://<IP-PC-ANDA>:3001/remote.html di browser HP.
+
+4. KONFIGURASI API KEY SUARA (TTS) & OTAK AI:
+   - Klik tombol "⚙ API & Pengaturan" di kanan atas Host Dashboard, ATAU
+     edit file ".env" / "config.json" lokal.
+   - Mendukung: ElevenLabs (v4 turbo / v3), Microsoft Edge Neural (Gratis),
+     TikTok Viral TTS, Gemini TTS, OpenAI TTS — serta AI Gemini / Groq / OpenAI.
+
+5. TOGGLE KUALITAS GRAFIS 3D:
+   - Gunakan dropdown "Kualitas Grafis 3D" (Ultra / High / Medium / Low) dan
+     checkbox Planar Reflection, Depth of Field, Volumetric Rays, & Bloom
+     langsung di Dashboard agar streaming tetap lancar 60fps.

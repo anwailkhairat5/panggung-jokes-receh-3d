@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Remote Host &amp; Juri Utama — Panggung Jokes Receh 3D</title>
+  <link rel="icon" href="/app-icon.png" />
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/vendor/three/build/three.module.js",
+      "three/addons/": "/vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    :root {
+      --bg: #07040e;
+      --panel: #140e24;
+      --panel-2: #1e1536;
+      --border: rgba(251, 191, 36, 0.25);
+      --text: #f8f4ff;
+      --muted: #b2a7cc;
+      --gold: #fbbf24;
+      --cyan: #38bdf8;
+      --green: #34d399;
+      --red: #f43f5e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #05030a;
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+    }
+    .hidden { display: none !important; }
+
+    .host-shell { position: relative; width: 100vw; height: 100dvh; overflow: hidden; background: #05030a; }
+    .preview-viewport { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #05030a; }
+    .stage-box-916 { position: relative; width: 100vw; height: 100dvh; background: #07040e; overflow: hidden; }
+    #scene-canvas { display: block; width: 100%; height: 100%; }
+
+    .float-top {
+      position: absolute; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px;
+      z-index: 20; display: flex; justify-content: space-between; align-items: center; gap: 6px; pointer-events: none;
+    }
+    .float-top > * { pointer-events: auto; }
+    .pill-brand {
+      display: inline-flex; align-items: center; gap: 7px;
+      background: rgba(10, 6, 20, 0.9);
+      border: 1px solid rgba(251, 191, 36, 0.45); border-radius: 999px;
+      padding: 5px 11px 5px 6px; font-size: 11.5px; font-weight: 900; color: #fef08a;
+    }
+    .pill-brand img { width: 22px; height: 22px; border-radius: 6px; }
+    .top-actions { display: flex; gap: 6px; align-items: center; }
+    .mic-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 7px 11px; border-radius: 999px;
+      border: 1.5px solid rgba(244, 63, 94, 0.7); background: rgba(159, 18, 57, 0.86);
+      color: #fff; font-size: 11.5px; font-weight: 900; cursor: pointer;
+    }
+    .mic-pill.on { border-color: #6ee7b7; background: rgba(5, 150, 105, 0.94); color: #022c22; }
+    .mic-vu-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 13px; }
+    .mic-vu-bars i { display: block; width: 3px; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.35); transition: height 0.05s linear; }
+    .mic-pill.on .mic-vu-bars i { background: #022c22; }
+    .icon-pill {
+      padding: 6px 9px; border-radius: 999px; background: rgba(10, 6, 20, 0.84);
+      border: 1px solid rgba(251, 191, 36, 0.45); color: #fef08a; font-size: 12px; font-weight: 900; cursor: pointer;
+    }
+    .conn-dot {
+      padding: 6px 9px; border-radius: 999px; background: rgba(10, 6, 20, 0.82);
+      border: 1px solid rgba(52, 211, 153, 0.5); color: #6ee7b7; font-size: 11px; font-weight: 900;
+    }
+    .conn-dot.err { border-color: #fb7185; color: #fda4af; }
+
+    .live-joke-float {
+      position: absolute; left: 12px; right: 12px; bottom: 124px; z-index: 16;
+      background: rgba(5, 3, 12, 0.92);
+      border: 1.5px solid rgba(56, 189, 248, 0.65); border-radius: 13px; padding: 8px 11px; pointer-events: none;
+    }
+    .lj-who { font-size: 11px; font-weight: 900; color: #7dd3fc; }
+    .lj-setup { font-size: 13.5px; font-weight: 800; color: #fff; margin-top: 2px; }
+    .lj-punch { font-size: 14px; font-weight: 900; color: #fde047; margin-top: 2px; }
+
+    /* Stage 3 Talking Turn Banner */
+    .talk-banner {
+      width: 100%; max-width: 460px;
+      background: linear-gradient(135deg, rgba(6, 78, 59, 0.96), rgba(15, 23, 42, 0.96));
+      border: 2px solid #34d399; border-radius: 14px; padding: 10px 12px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      box-shadow: 0 10px 26px rgba(16, 185, 129, 0.4);
+    }
+    .talk-banner span { font-size: 12.5px; font-weight: 900; color: #a7f3d0; }
+
+    .host-bottom-dock {
+      position: absolute; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom));
+      z-index: 25; display: flex; flex-direction: column; align-items: center; gap: 7px; pointer-events: none;
+    }
+    .host-bottom-dock > * { pointer-events: auto; }
+    .quick-float-row { display: flex; gap: 7px; width: 100%; max-width: 460px; }
+    .qf-btn {
+      flex: 1; padding: 10px 8px; border-radius: 12px; border: 1.5px solid rgba(255, 255, 255, 0.2);
+      background: rgba(14, 9, 28, 0.92);
+      color: #fff; font-size: 12px; font-weight: 900; cursor: pointer;
+    }
+    .qf-btn.gold { background: linear-gradient(135deg, #d97706, #fbbf24); color: #160c02; border-color: #fef08a; }
+    .qf-btn.green { background: linear-gradient(135deg, #059669, #10b981); color: #022c22; border-color: #6ee7b7; }
+    .peek-handle-btn {
+      width: 100%; max-width: 460px; padding: 11px 18px; border-radius: 999px;
+      border: 1.5px solid rgba(251, 191, 36, 0.6); background: rgba(16, 10, 32, 0.92);
+      color: #fef08a; font-size: 13px; font-weight: 900; cursor: pointer; touch-action: none;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    }
+
+    .sheet-backdrop {
+      position: absolute; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.48);
+      opacity: 0; pointer-events: none; transition: opacity 0.24s ease;
+    }
+    .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .bottom-sheet {
+      position: absolute; left: 0; right: 0; bottom: 0; z-index: 35;
+      height: 82dvh; max-width: 580px; margin: 0 auto;
+      background: rgba(15, 10, 29, 0.98);
+      border-top: 2px solid rgba(251, 191, 36, 0.65); border-radius: 22px 22px 0 0;
+      box-shadow: 0 -16px 50px rgba(0, 0, 0, 0.82);
+      transform: translateY(105%); transition: transform 0.30s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex; flex-direction: column;
+    }
+    .https-upgrade-bar {
+      position: absolute; top: 52px; left: 50%; transform: translateX(-50%); z-index: 44;
+      width: auto; max-width: calc(100vw - 24px);
+      background: linear-gradient(135deg, rgba(6, 95, 70, 0.94), rgba(15, 23, 42, 0.94));
+      border: 1.5px solid #34d399; color: #ecfdf5; border-radius: 999px;
+      padding: 5px 8px 5px 13px; font-size: 11px; font-weight: 800;
+      display: flex; align-items: center; gap: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+    }
+    .btn-go-https {
+      padding: 6px 10px; border-radius: 8px; background: linear-gradient(135deg, #10b981, #34d399);
+      color: #022c22; font-size: 11.5px; font-weight: 900; text-decoration: none; white-space: nowrap;
+    }
+    .gfx-modal-backdrop {
+      position: fixed; inset: 0; z-index: 65; background: rgba(5, 3, 12, 0.72);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .gfx-modal-card {
+      width: 100%; max-width: 390px; background: #140e24;
+      border: 1.5px solid rgba(251, 191, 36, 0.55); border-radius: 18px;
+      padding: 15px; display: flex; flex-direction: column; gap: 11px;
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.85);
+    }
+    .gfx-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .gfx-head h3 { font-size: 14.5px; font-weight: 900; color: #fef08a; }
+    .gfx-close {
+      padding: 5px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.2);
+      background: #1f1638; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    .gfx-preset-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
+    .gfx-preset-btn {
+      padding: 10px 8px; border-radius: 11px; border: 1.5px solid rgba(255,255,255,0.16);
+      background: #0b0716; color: #e2d9f3; cursor: pointer; text-align: left;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .gfx-preset-btn strong { font-size: 12.5px; font-weight: 900; }
+    .gfx-preset-btn span { font-size: 10px; color: var(--muted); font-weight: 700; }
+    .gfx-preset-btn.active { border-color: #fde047; background: rgba(251, 191, 36, 0.22); color: #fef08a; }
+    .gfx-preset-btn.active span { color: #fde68a; }
+    .gfx-toggle-list { display: flex; flex-direction: column; gap: 7px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.1); }
+    .gfx-toggle-row {
+      display: flex; flex-direction: row; align-items: center; justify-content: space-between;
+      padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,0.04);
+      font-size: 12px; font-weight: 800; color: #f3ecff; cursor: pointer;
+    }
+    .gfx-toggle-row input { width: 17px; height: 17px; accent-color: var(--gold); cursor: pointer; }
+    .gfx-note { font-size: 10.5px; color: #7dd3fc; text-align: center; line-height: 1.35; }
+    .bottom-sheet.open { transform: translateY(0); }
+
+    .sheet-drag-zone {
+      padding: 10px 14px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+      cursor: grab; touch-action: none; user-select: none; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .drag-pill { width: 46px; height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.34); }
+    .sheet-head-row { width: 100%; display: flex; justify-content: space-between; align-items: center; }
+    .sheet-title { font-size: 13.5px; font-weight: 900; color: #fef08a; }
+    .sheet-close-hint { font-size: 11px; color: var(--muted); font-weight: 700; }
+
+    .drawer-tabs {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+      padding: 7px 10px; background: rgba(8, 5, 16, 0.65); border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .d-tab {
+      background: transparent; border: 1px solid transparent; color: var(--muted);
+      font-size: 11px; font-weight: 800; padding: 7px 4px; border-radius: 9px; cursor: pointer;
+    }
+    .d-tab.active { background: rgba(251, 191, 36, 0.18); border-color: rgba(251, 191, 36, 0.45); color: #fef08a; }
+
+    .sheet-scroll { flex: 1; overflow-y: auto; padding: 11px 12px max(24px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
+
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 13px; padding: 11px; display: flex; flex-direction: column; gap: 8px; }
+    .card-title { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 900; color: #fef3c7; }
+    .hint { font-size: 11px; color: var(--cyan); font-weight: 700; }
+
+    .btn {
+      padding: 9px 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.14);
+      background: var(--panel-2); color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; text-align: center;
+    }
+    .btn.gold { background: linear-gradient(135deg, #d97706, #fbbf24); color: #160c02; border-color: #fef08a; }
+    .btn.green { background: linear-gradient(135deg, #059669, #10b981); color: #022c22; border-color: #6ee7b7; }
+    .btn.red { background: linear-gradient(135deg, #b91c1c, #ef4444); color: #fff; border-color: #fca5a5; }
+    .btn.blue { background: #2563eb; color: #fff; border-color: transparent; }
+    .btn.full { width: 100%; }
+
+    .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-weight: 700; color: var(--muted); min-width: 0; }
+    input[type="text"], input[type="password"], select, textarea {
+      width: 100%; min-width: 0; background: #090612; border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 9px; padding: 8px 10px; color: #fff; font-size: 13px; font-family: inherit; outline: none;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--gold); }
+    .chk-row { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; color: #e2d9f3; flex-direction: row; }
+
+    .avatar-6 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .av-card { background: #0a0715; border: 2px solid rgba(255, 255, 255, 0.12); border-radius: 10px; padding: 7px 4px; text-align: center; cursor: pointer; color: #fff; }
+    .av-card.selected { border-color: var(--gold); background: rgba(251, 191, 36, 0.2); }
+    .av-card .em { font-size: 20px; }
+    .av-card .nm { font-size: 11px; font-weight: 900; color: #fef08a; margin-top: 2px; }
+
+    .vu-wrap { display: flex; align-items: center; gap: 8px; }
+    .vu-track { flex: 1; height: 11px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+    .vu-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #34d399, #fbbf24, #f43f5e); transition: width 0.05s linear; }
+
+    .expr-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .expr-btn { padding: 9px 6px; border-radius: 10px; border: 1.5px solid rgba(255, 255, 255, 0.15); background: #0b0716; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
+    .expr-btn.active { border-color: #fde047; background: rgba(251, 191, 36, 0.22); color: #fef08a; }
+
+    .score-pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .score-pad.forced-gold { grid-template-columns: 1fr; }
+    .sc-btn { padding: 9px 0; border-radius: 9px; border: 1px solid rgba(251, 191, 36, 0.36); background: #0a0715; color: #fef08a; font-size: 14.5px; font-weight: 900; cursor: pointer; }
+    .sc-btn.picked { background: var(--gold); color: #160c02; border-color: #fff; }
+    .sc-btn.gold-forced { background: linear-gradient(135deg, #d97706, #fbbf24, #fef08a); color: #160c02; border: 2px solid #fffbeb; padding: 13px; font-size: 15px; }
+
+    .coin-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .coin-btn { padding: 7px 4px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.15); background: #1a122e; color: #fff; font-size: 11.5px; font-weight: 900; cursor: pointer; display: flex; flex-direction: column; align-items: center; }
+    .coin-btn span { font-size: 9.5px; opacity: 0.78; font-weight: 700; }
+    .coin-btn.gold { border-color: #fbbf24; background: rgba(217, 119, 6, 0.25); color: #fef08a; }
+    .coin-btn.god { border-color: #fef08a; background: linear-gradient(135deg, #b45309, #0284c7, #9333ea); color: #fff; }
+
+    .list-col { display: flex; flex-direction: column; gap: 7px; }
+    .q-item { background: #0a0715; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; }
+    .q-item.live { border-color: var(--gold); background: rgba(245, 158, 11, 0.12); }
+    .q-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; gap: 6px; }
+    .q-body { font-size: 12.5px; color: #f1ecff; line-height: 1.3; }
+    .q-actions { display: flex; gap: 6px; }
+    .q-actions button { flex: 1; padding: 6px 8px; font-size: 11.5px; }
+
+    .alert-box { background: rgba(220, 38, 38, 0.24); border: 1.5px solid #fb7185; color: #fecdd3; border-radius: 10px; padding: 8px 10px; font-size: 12px; font-weight: 800; }
+    .qr-inline-box { background: #fff; padding: 9px; border-radius: 12px; width: 184px; height: 184px; margin: 0 auto; display: flex; align-items: center; justify-content: center; }
+    .qr-inline-box img { width: 166px; height: 166px; display: block; }
+    .sample-wrap { display: flex; flex-wrap: wrap; gap: 5px; }
+    .sample-btn { padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(251, 191, 36, 0.28); background: #17102a; color: #fef3c7; font-size: 11px; font-weight: 800; cursor: pointer; }
+
+    /* 360° Customizer Modal Overlay on /host */
+    .cust-modal {
+      position: fixed; inset: 0; z-index: 60; background: rgba(6, 3, 14, 0.94);
+      overflow-y: auto; padding: 14px; display: flex; flex-direction: column; align-items: center;
+    }
+    .cust-modal-inner { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 10px; }
+    .cust-360-box { position: relative; width: 100%; height: 220px; border-radius: 14px; background: radial-gradient(circle at 50% 35%, #2b184e, #0a0616 80%); border: 1.5px solid rgba(251, 191, 36, 0.4); overflow: hidden; }
+    .cust-360-box canvas { width: 100%; height: 100%; display: block; }
+    .swatch-row { display: flex; flex-wrap: wrap; gap: 7px; }
+    .swatch-dot { width: 28px; height: 28px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.22); cursor: pointer; }
+    .swatch-dot.active { border-color: #fef08a; transform: scale(1.15); }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .opt-pill { padding: 6px 10px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.15); background: #160e2a; color: #e2d9f3; font-size: 11.5px; font-weight: 800; cursor: pointer; }
+    .opt-pill.active { border-color: #fde047; background: rgba(251, 191, 36, 0.22); color: #fef08a; }
+
+    /* v7.1 Audio Library & Waveform Cutter compact styles for /host */
+    .ac-wrap { display: flex; flex-direction: column; gap: 10px; }
+    .ac-top-bar { display: flex; flex-direction: column; gap: 7px; }
+    .ac-btn { padding: 7px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.16); background: #1e1536; color: #fff; font-size: 11.5px; font-weight: 800; cursor: pointer; }
+    .ac-btn.xs { padding: 5px 8px; font-size: 11px; }
+    .ac-btn.gold { background: linear-gradient(135deg, #d97706, #fbbf24); color: #160c02; border-color: #fef08a; }
+    .ac-btn.blue { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    .ac-btn.red { background: #b91c1c; border-color: #fca5a5; color: #fff; }
+    .ac-btn.subtle { background: #140d26; color: #d8cef0; }
+    .ac-editor { background: #0a0616; border: 1.5px solid rgba(251,191,36,0.55); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .ac-ed-head { display: flex; justify-content: space-between; align-items: center; color: #fef08a; font-size: 12.5px; }
+    .ac-ed-meta { display: grid; grid-template-columns: 1fr; gap: 7px; }
+    .ac-wave-box { border-radius: 10px; overflow: hidden; border: 1.5px solid rgba(56,189,248,0.45); background: #080514; }
+    .ac-wave-box canvas { width: 100%; height: 96px; display: block; touch-action: none; }
+    .ac-wave-hint { font-size: 10px; color: #fde68a; text-align: center; padding: 4px; background: rgba(0,0,0,0.65); font-weight: 700; }
+    .ac-trim-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .ac-dur-pill { grid-column: 1 / -1; text-align: center; padding: 6px; border-radius: 8px; background: rgba(56,189,248,0.16); color: #7dd3fc; font-size: 11px; font-weight: 900; }
+    .ac-pin-check { display: flex; flex-direction: row; align-items: center; gap: 7px; font-size: 11.5px; color: #fde68a; }
+    .ac-ed-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .ac-msg { font-size: 11px; font-weight: 800; }
+    .ac-section { display: flex; flex-direction: column; gap: 7px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08); }
+    .ac-sec-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .ac-sec-title { font-size: 11.5px; font-weight: 900; color: #7dd3fc; }
+    .ac-filter-pills { display: flex; gap: 4px; }
+    .ac-pill { padding: 4px 8px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.15); background: #120b22; color: var(--muted); font-size: 10.5px; font-weight: 800; }
+    .ac-pill.active { background: rgba(251,191,36,0.22); border-color: #fde047; color: #fef08a; }
+    .ac-assign-grid { display: grid; grid-template-columns: 1fr; gap: 6px; }
+    .ac-assign-row { display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 800; color: #e2d9f3; }
+    .ac-lib-list { display: flex; flex-direction: column; gap: 6px; max-height: 200px; overflow-y: auto; }
+    .ac-item-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 7px 8px; border-radius: 9px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); }
+    .ac-item-info { min-width: 0; flex: 1; }
+    .ac-item-name { font-size: 11.5px; font-weight: 900; color: #fef08a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ac-item-sub { font-size: 10px; color: var(--muted); }
+    .ac-item-btns { display: flex; gap: 4px; flex-shrink: 0; }
+    .ac-sb-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .ac-sb-btn { padding: 8px 6px; border-radius: 9px; border: 1px solid rgba(251,191,36,0.35); background: #1c1233; color: #fef08a; font-size: 11px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ac-empty { font-size: 11px; color: var(--muted); font-style: italic; }
+  </style>
+</head>
+<body>
+  <div class="host-shell">
+    <div class="preview-viewport">
+      <div class="stage-box-916">
+        <canvas id="scene-canvas"></canvas>
+      </div>
+    </div>
+
+    <div class="float-top">
+      <div class="pill-brand">
+        <img src="/app-icon.png" alt="" />
+        <span id="host-live-badge">🟢 HD 3D</span>
+        <span>•</span>
+        <span id="top-stats-line">0/3 Juri</span>
+      </div>
+      <div class="top-actions">
+        <button id="btn-host-local-gfx" class="icon-pill" title="Pengaturan Grafik Preview Lokal">⚙️</button>
+        <button id="btn-host-game-audio" class="icon-pill" title="Monitor Audio Game di HP">🔇</button>
+        <button id="btn-open-host-cust" class="icon-pill" title="Kustom Karakter 360°">🎨</button>
+        <button id="btn-host-mic-top" class="mic-pill">
+          <span id="host-mic-top-lbl">🎙️ Mic HP</span>
+          <span id="host-mic-vu" class="mic-vu-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        </button>
+        <span id="host-conn-pill" class="conn-dot">●</span>
+      </div>
+    </div>
+
+    <div id="host-https-banner" class="https-upgrade-bar hidden">
+      <span id="host-https-msg">🔒 Mic HP butuh HTTPS. Pindah ke Link HTTPS Aman!</span>
+      <a id="host-https-btn" class="btn-go-https" href="#">🔒 Buka HTTPS</a>
+    </div>
+
+    <div id="host-joke-float" class="live-joke-float hidden">
+      <div id="pj-who" class="lj-who"></div>
+      <div id="pj-text" class="lj-setup"></div>
+      <div id="pj-punch" class="lj-punch hidden"></div>
+    </div>
+
+    <div id="host-bottom-dock" class="host-bottom-dock">
+      <!-- STAGE 3 SEQUENTIAL TALKING TURN BAR -->
+      <div id="host-talk-banner" class="talk-banner hidden">
+        <span id="host-talk-text">🎙️ GILIRAN KOMENTAR!</span>
+        <button id="btn-host-talk-done" class="btn green" style="padding:7px 11px;white-space:nowrap;">✅ Selesai</button>
+      </div>
+
+      <div class="quick-float-row">
+        <button id="btn-quick-judging" class="qf-btn gold">⚖️ Mulai Nilai</button>
+        <button id="btn-quick-finish" class="qf-btn green">🏆 Umumkan</button>
+        <button id="btn-quick-skip" class="qf-btn">⏭ Skip</button>
+      </div>
+      <button id="btn-host-peek" class="peek-handle-btn">▲ Geser / Ketuk Buka Panel Kontrol Host</button>
+    </div>
+
+    <!-- SLIDE UP / SLIDE DOWN HOST CONTROL DRAWER -->
+    <div id="host-sheet-backdrop" class="sheet-backdrop"></div>
+    <section id="host-sheet" class="bottom-sheet">
+      <div id="host-sheet-handle" class="sheet-drag-zone">
+        <div class="drag-pill"></div>
+        <div class="sheet-head-row">
+          <span class="sheet-title">🎛 Kontrol Acara &amp; Juri Utama</span>
+          <span class="sheet-close-hint">▼ Geser turun untuk Preview HD</span>
+        </div>
+      </div>
+
+      <div class="drawer-tabs">
+        <button class="d-tab active" data-tab="tab-live">🎬 LIVE</button>
+        <button class="d-tab" data-tab="tab-queue">💬 Antrean</button>
+        <button class="d-tab" data-tab="tab-juri">👥 Invite</button>
+        <button class="d-tab" data-tab="tab-settings">⚙ Setting</button>
+      </div>
+
+      <div class="sheet-scroll">
+        <!-- TAB 1: LIVE, STRICT 2-STEP JUDGING, HOST SEAT & CAMERA DIRECTOR -->
+        <div id="tab-live" class="tab-pane" style="display:flex;flex-direction:column;gap:10px;">
+          <section class="card" style="border-color:rgba(251,191,36,0.6);">
+            <div class="card-title">
+              <span>⚖️ Sesi Penilaian &amp; Kontrol Panggung</span>
+              <span id="judging-state-badge" class="hint">Standby</span>
+            </div>
+            <div class="grid-2">
+              <button id="btn-start-judging" class="btn gold">⚖️ Mulai Sesi Penilaian</button>
+              <button id="btn-end-judging" class="btn green">🏆 Umumkan Skor &amp; Lanjut</button>
+            </div>
+            <div class="grid-4">
+              <button id="btn-stage-pause" class="btn">⏸ Jeda</button>
+              <button id="btn-stage-skip" class="btn">⏭ Lewati</button>
+              <button id="btn-stage-clear" class="btn">🧹 Antrean</button>
+              <button id="btn-stage-reset" class="btn red">↺ Reset</button>
+            </div>
+          </section>
+
+          <section class="card" style="border-color:rgba(52,211,153,0.45);">
+            <div class="card-title">
+              <span>🪑 Mode Juri Utama (HP Anda)</span>
+              <span id="host-seat-status" class="hint">Belum duduk (0/3)</span>
+            </div>
+            <div class="grid-2">
+              <label>Nama Host <input id="host-name-inp" type="text" maxlength="18" value="HOST UTAMA" /></label>
+              <label>Julukan <input id="host-role-inp" type="text" maxlength="18" value="Host Utama" /></label>
+            </div>
+            <div id="host-avatar-grid" class="avatar-6"></div>
+            <button id="btn-open-host-cust-2" class="btn blue full">🎨 Kustom Karakter 360° (Baju, Rambut, Aksesoris)</button>
+            <div class="grid-2">
+              <button id="btn-host-join-seat" class="btn green">🪑 Gabung Kursi Juri</button>
+              <button id="btn-host-leave-seat" class="btn red hidden">🚪 Turun Kursi</button>
+              <button id="btn-host-mic" class="btn">🔇 Mic HP Mati</button>
+            </div>
+            <div class="vu-wrap">
+              <span id="host-mouth-ico" style="font-size:17px;">😐</span>
+              <div class="vu-track"><div id="host-vu-fill" class="vu-fill"></div></div>
+              <button id="btn-host-test-talk" class="btn" style="padding:5px 8px;font-size:11px;">🗣️ Tes</button>
+            </div>
+            <label>Sensitivitas Mic HP: <strong id="lbl-host-sens" style="color:var(--gold);">1.4×</strong>
+              <input id="rng-host-sens" type="range" min="0.5" max="3.0" step="0.1" value="1.4" />
+            </label>
+            <div id="host-mic-err" class="alert-box hidden"></div>
+
+            <!-- v7.1 DIRECT AUTO-POPUP 1-10 HOST JUDGING PAD (Auto-Expression from Score!) -->
+            <div id="host-judge-actions" class="hidden" style="display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.1);">
+              <div id="host-judge-step-lbl" style="font-size:11.5px;font-weight:900;color:#fef08a;">⭐ PILIH NILAI JURI (1 – 10) • EKSPRESI OTOMATIS:</div>
+              <div id="host-score-step">
+                <div id="host-score-step-lbl" style="font-size:10.5px;font-weight:700;color:var(--muted);margin-bottom:6px;">1–3 Garing • 4–6 Datar • 7–8 Senyum Puas • 9–10 Ngakak</div>
+                <div id="host-score-pad" class="score-pad"></div>
+              </div>
+              <div id="host-wait-msg" class="hidden" style="text-align:center;color:#7dd3fc;font-size:12px;font-weight:800;">
+                ✅ Skor terkirim! Menunggu juri lain...
+              </div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-title">
+              <span>🔊 Soundboard &amp; Sutradara Kamera</span>
+              <button id="btn-host-stop-sfx" class="btn red" style="padding:4px 8px;font-size:11px;">🛑 Stop SFX</button>
+            </div>
+            <div class="grid-4">
+              <button class="btn" data-sfx="ba_dum_tss">🥁 Rimshot</button>
+              <button class="btn" data-sfx="laugh_crowd">😂 Tawa</button>
+              <button class="btn" data-sfx="cricket_garing">🦗 Krik</button>
+              <button class="btn" data-sfx="applause">👏 Tepuk</button>
+              <button class="btn red" data-sfx="buzzer_red">🔴 Buzzer</button>
+              <button class="btn gold" data-sfx="golden_siren">🏆 Golden</button>
+              <button class="btn" data-sfx="tomato_splat">🍅 Tomat</button>
+              <button class="btn" data-sfx="sultan_overdrive">💎 Sultan</button>
+            </div>
+            <div id="host-custom-soundboard" class="grid-2"></div>
+            <div class="grid-3">
+              <button class="btn" data-cam="wide_stage">🎥 Panggung</button>
+              <button class="btn" data-cam="contestant_closeup">🎤 Peserta</button>
+              <button class="btn" data-cam="judges_panel">🪑 Meja Juri</button>
+              <button class="btn" data-cam="judge_0">🎥 Juri 1</button>
+              <button class="btn" data-cam="judge_1">🎥 Juri 2</button>
+              <button class="btn" data-cam="judge_2">🎥 Juri 3</button>
+            </div>
+          </section>
+        </div>
+
+        <!-- TAB 2: ANTREAN, MODERASI & 9-TIER GIFT SIMULATOR -->
+        <div id="tab-queue" class="tab-pane hidden" style="display:flex;flex-direction:column;gap:10px;">
+          <section class="card">
+            <div class="card-title"><span>💬 Antrean &amp; Moderasi Komentar</span><span class="hint">Anti-Spam Lock 🔒</span></div>
+            <div id="host-queue-list" class="list-col"></div>
+          </section>
+          <section class="card">
+            <div class="card-title"><span>🧪 Simulasi Komentar &amp; 9-Tier Gift Koin</span></div>
+            <div id="host-mod-alert" class="alert-box hidden"></div>
+            <div class="grid-2">
+              <label>Nama Penonton <input id="sim-nick" type="text" value="Budi Santuy" /></label>
+              <label>Gender
+                <select id="sim-gender"><option value="auto">Otomatis</option><option value="male">Pria</option><option value="female">Wanita</option></select>
+              </label>
+            </div>
+            <label>Teks Joke <textarea id="sim-text" rows="2" placeholder="Ikan apa yang sering berhenti? Ikan pause!"></textarea></label>
+            <button id="btn-sim-push" class="btn gold full">🎤 Naikkan ke Antrean</button>
+            <div id="host-sample-wrap" class="sample-wrap"></div>
+
+            <div style="font-size:11.5px;font-weight:900;color:#fde68a;margin-top:6px;">🎁 Simulasi Gift Akumulasi Koin (untuk Nama di atas):</div>
+            <div class="coin-grid" id="host-coin-sim-grid">
+              <button class="coin-btn" data-coins="1">🪙 +1<span>+1 Rank</span></button>
+              <button class="coin-btn" data-coins="5">🔥 +5<span>+5 Rank</span></button>
+              <button class="coin-btn" data-coins="10">⚡ +10<span>Skip 20</span></button>
+              <button class="coin-btn" data-coins="30">👑 +30<span>Auto #1</span></button>
+              <button class="coin-btn" data-coins="50">✨ +50<span>Aura VIP</span></button>
+              <button class="coin-btn gold" data-coins="100">🏆 +100<span>Gold 10</span></button>
+              <button class="coin-btn gold" data-coins="200">💥 +200<span>Reset 0</span></button>
+              <button class="coin-btn gold" data-coins="400">👑 +400<span>Takeover</span></button>
+              <button class="coin-btn god" data-coins="500">💎 +500<span>SULTAN!</span></button>
+            </div>
+          </section>
+          <section class="card">
+            <div class="card-title"><span>🛡️ Log Diblokir Otomatis</span></div>
+            <div id="host-blocked-list" class="list-col"></div>
+          </section>
+        </div>
+
+        <!-- TAB 3: INVITE JURI TAMU (/juri) -->
+        <div id="tab-juri" class="tab-pane hidden" style="display:flex;flex-direction:column;gap:10px;">
+          <section class="card">
+            <div class="card-title"><span>🎭 Mode Panel Juri</span></div>
+            <div class="grid-2">
+              <button id="btn-m-live" class="btn green">🎙️ Multi-Juri LIVE (0–3)</button>
+              <button id="btn-m-ai" class="btn">🤖 3 Juri AI Otomatis</button>
+            </div>
+          </section>
+          <section class="card">
+            <div class="card-title"><span>🔗 Invite Juri Tamu (/juri)</span><span id="juri-room-code" class="hint">RC-XXXX</span></div>
+            <div class="qr-inline-box"><img id="host-juri-qr" alt="QR Invite Juri" /></div>
+            <div id="host-juri-url-txt" style="font-size:11px;font-family:monospace;color:#7dd3fc;text-align:center;word-break:break-all;">Memuat...</div>
+            <div class="grid-2">
+              <button id="btn-copy-juri" class="btn blue">📋 Salin Link Invite</button>
+              <button id="btn-regen-code" class="btn">🔄 Kode Baru</button>
+            </div>
+          </section>
+          <section class="card">
+            <div class="card-title"><span>🪑 Kursi Juri Aktif</span><span id="host-roster-count" class="hint">0/3 Juri</span></div>
+            <div id="host-roster-list" class="list-col"></div>
+          </section>
+        </div>
+
+        <!-- TAB 4: PENGATURAN LENGKAP + ELEVENLABS LIVE CREDIT MONITOR -->
+        <div id="tab-settings" class="tab-pane hidden" style="display:flex;flex-direction:column;gap:10px;">
+          <!-- LIVE ELEVENLABS CREDIT MONITOR (HOST ONLY!) -->
+          <section class="card" style="border-color:rgba(52,211,153,0.55);background:linear-gradient(135deg,rgba(6,78,59,0.28),#140e24);">
+            <div class="card-title">
+              <span>💎 Sisa Kredit ElevenLabs (Host Only)</span>
+              <button id="btn-host-check-el" class="btn" style="padding:4px 8px;font-size:11px;">🔄 Cek</button>
+            </div>
+            <div id="host-el-rem" style="font-size:14px;font-weight:900;color:#6ee7b7;">Memuat saldo...</div>
+            <div class="vu-track"><div id="host-el-bar" class="vu-fill" style="width:0%;"></div></div>
+            <div class="grid-2">
+              <input id="inp-host-el-swap" type="password" placeholder="Tempel API Key baru..." />
+              <button id="btn-host-el-swap" class="btn gold">💾 Ganti Key Live</button>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-title"><span>🗣️ Dual-TTS Independen &amp; Otak AI</span></div>
+            <div class="grid-2">
+              <label>Suara Peserta (TTS)
+                <select id="cfg-contestant-tts"><option value="elevenlabs">⭐ ElevenLabs</option><option value="free">🆓 Gratis</option></select>
+              </label>
+              <label>Suara Juri AI (TTS)
+                <select id="cfg-judge-tts"><option value="elevenlabs">⭐ ElevenLabs</option><option value="free">🆓 Gratis</option></select>
+              </label>
+            </div>
+            <div class="grid-2">
+              <label>Otak AI <select id="cfg-ai"><option value="auto">Auto</option><option value="gemini">Gemini</option><option value="groq">Groq</option><option value="openai">OpenAI</option><option value="offline">Offline</option></select></label>
+              <label>Countdown Nilai
+                <select id="cfg-countdown"><option value="12">12 dtk</option><option value="20">20 dtk</option><option value="30">30 dtk</option><option value="45">45 dtk</option></select>
+              </label>
+            </div>
+            <div class="grid-2">
+              <label>Giliran Komentar Juri
+                <select id="cfg-turn-mode">
+                  <option value="manual">🖐️ Manual (Tombol Selesai)</option>
+                  <option value="auto">⏱️ Otomatis (Timer)</option>
+                </select>
+              </label>
+              <label>Timer Pindah Juri
+                <select id="cfg-turn-sec"><option value="8">8 dtk</option><option value="12">12 dtk</option><option value="15">15 dtk</option><option value="20">20 dtk</option></select>
+              </label>
+            </div>
+            <label>Volume BGM: <strong id="lbl-s-bgm">72%</strong> <input id="cfg-bgm-vol" type="range" min="0" max="100" step="2" value="72" /></label>
+            <label>Volume SFX: <strong id="lbl-s-sfx">90%</strong> <input id="cfg-sfx-vol" type="range" min="0" max="125" step="5" value="90" /></label>
+          </section>
+
+          <!-- v7.1 CUSTOM BGM & SFX LIBRARY + WAVEFORM AUDIO CUTTER -->
+          <section class="card" id="host-audio-library-mount"></section>
+
+          <section class="card">
+            <div class="card-title"><span>🎨 Grafis 3D, Motion Blur &amp; Tampilan</span></div>
+            <label>Kualitas Grafis 3D
+              <select id="cfg-gfx"><option value="ultra">Ultra</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+            </label>
+            <label class="chk-row"><input id="cfg-motion-blur" type="checkbox" checked /> 🎥 Velocity Camera Motion Blur</label>
+            <label class="chk-row"><input id="cfg-enable-dof" type="checkbox" checked /> 📷 Depth of Field (Blur Latar Jauh)</label>
+            <label class="chk-row"><input id="cfg-show-avatar" type="checkbox" checked /> 🖼️ Tampilkan Foto Profil Penonton</label>
+            <label class="chk-row"><input id="cfg-show-username" type="checkbox" checked /> 🏷️ Tampilkan Username Penonton</label>
+            <label class="chk-row"><input id="cfg-show-banner" type="checkbox" checked /> 📢 Tampilkan Banner Atas</label>
+            <label class="chk-row"><input id="cfg-show-telemetry" type="checkbox" checked /> ⏱️ Tampilkan Jam &amp; Spektrum Audio</label>
+            <label>FOV Kamera: <strong id="lbl-s-fov">+0°</strong> <input id="cfg-fov" type="range" min="-10" max="16" step="1" value="0" /></label>
+            <label>Jarak Kamera: <strong id="lbl-s-dist">+0.0m</strong> <input id="cfg-dist" type="range" min="-0.8" max="1.8" step="0.1" value="0" /></label>
+          </section>
+
+          <section class="card">
+            <div class="card-title"><span>📡 TikTok, YouTube &amp; SociaBuzz</span></div>
+            <div id="plat-status-bar" style="font-size:11.5px;color:#7dd3fc;font-weight:700;">TikTok: Offline • YouTube: Offline</div>
+            <label>Username TikTok <input id="cfg-tt-user" type="text" placeholder="tanpa @" /></label>
+            <div class="grid-2"><button id="btn-tt-conn" class="btn blue">🔗 Hubungkan TikTok</button><button id="btn-tt-disc" class="btn">Putus</button></div>
+            <label>YouTube LIVE <input id="cfg-yt-target" type="text" /></label>
+            <div class="grid-2"><button id="btn-yt-conn" class="btn blue">🔗 Hubungkan YouTube</button><button id="btn-yt-disc" class="btn">Putus</button></div>
+            <label>SociaBuzz Alert URL <input id="cfg-sb-url" type="text" /></label>
+            <div class="grid-2"><button id="btn-sb-conn" class="btn blue">🔗 Hubungkan SociaBuzz</button><button id="btn-sb-disc" class="btn">Putus</button></div>
+          </section>
+
+          <button id="btn-save-all-cfg" class="btn gold full" style="padding:13px;font-size:13.5px;">💾 Simpan Semua Pengaturan ke Laptop</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 360° 3D CHARACTER CUSTOMIZER MODAL FOR HOST -->
+    <div id="host-cust-modal" class="cust-modal hidden">
+      <div class="cust-modal-inner">
+        <div class="card">
+          <div class="card-title">
+            <span>🎨 Kustom Karakter 360° Host Utama</span>
+            <button id="btn-close-host-cust" class="btn" style="padding:5px 9px;">✕</button>
+          </div>
+          <div class="cust-360-box"><canvas id="host-cust-canvas"></canvas></div>
+          <div style="font-size:11px;font-weight:800;color:#7dd3fc;">WARNA KOSTUM</div>
+          <div id="hc-outfit-row" class="swatch-row"></div>
+          <div style="font-size:11px;font-weight:800;color:#7dd3fc;">GAYA &amp; WARNA RAMBUT</div>
+          <div id="hc-hair-row" class="pill-row"></div>
+          <div id="hc-hair-col-row" class="swatch-row"></div>
+          <div style="font-size:11px;font-weight:800;color:#7dd3fc;">KACAMATA &amp; AKSESORIS</div>
+          <div id="hc-glasses-row" class="pill-row"></div>
+          <div id="hc-neck-row" class="pill-row"></div>
+          <label class="chk-row"><input id="hc-crown-chk" type="checkbox" /> 👑 Pakai Mahkota Sultan</label>
+          <div style="font-size:11px;font-weight:800;color:#7dd3fc;">EKSPRESI DEFAULT</div>
+          <div id="hc-emo-row" class="pill-row"></div>
+          <button id="btn-save-host-cust" class="btn gold full" style="padding:12px;">💾 Simpan Karakter ke Panggung</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Local Preview Graphics Modal for /host Device -->
+    <div id="host-gfx-modal" class="gfx-modal-backdrop hidden">
+      <div class="gfx-modal-card">
+        <div class="gfx-head">
+          <h3>⚙️ Grafik Preview Lokal <span id="host-gfx-badge" style="color:var(--cyan);font-size:11px;margin-left:4px;">Ultra HD</span></h3>
+          <button id="btn-host-gfx-close" class="gfx-close">✕</button>
+        </div>
+        <div id="host-gfx-preset-row" class="gfx-preset-grid">
+          <button type="button" class="gfx-preset-btn active" data-lgfx="ultra">
+            <strong>💎 Ultra / Desktop HD</strong>
+            <span>Default • 100% Identik Desktop</span>
+          </button>
+          <button type="button" class="gfx-preset-btn" data-lgfx="high">
+            <strong>✨ High</strong>
+            <span>Tajam • Bayangan Standar</span>
+          </button>
+          <button type="button" class="gfx-preset-btn" data-lgfx="medium">
+            <strong>⚡ Medium</strong>
+            <span>Seimbang untuk HP Menengah</span>
+          </button>
+          <button type="button" class="gfx-preset-btn" data-lgfx="low">
+            <strong>🚀 Low (60 FPS)</strong>
+            <span>Ringan • Anti Panas &amp; Lag</span>
+          </button>
+        </div>
+        <div class="gfx-toggle-list">
+          <label class="gfx-toggle-row"><span>🌑 Bayangan (Soft Shadows)</span><input id="chk-host-shadows" type="checkbox" checked /></label>
+          <label class="gfx-toggle-row"><span>✨ Bloom &amp; Efek Cahaya</span><input id="chk-host-bloom" type="checkbox" checked /></label>
+          <label class="gfx-toggle-row"><span>📷 Depth of Field (Blur Latar)</span><input id="chk-host-dof" type="checkbox" checked /></label>
+          <label class="gfx-toggle-row"><span>🪞 Refleksi Lantai Panggung</span><input id="chk-host-refl" type="checkbox" checked /></label>
+          <label class="gfx-toggle-row"><span>🎥 Motion Blur Kamera</span><input id="chk-host-mblur" type="checkbox" checked /></label>
+        </div>
+        <div class="gfx-note">Hanya mengubah preview di perangkat ini — tidak memengaruhi layar Laptop LIVE.</div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/hostClient.js?v=20261230v823"></script>
+</body>
+</html>

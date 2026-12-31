@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>PANGGUNG JOKES RECEH 3D — All-in-One LIVE Game</title>
+  <link rel="icon" href="/app-icon.png" />
+  <link rel="stylesheet" href="/css/style.css?v=20261230v86" />
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/vendor/three/build/three.module.js",
+      "three/addons/": "/vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- 100% SINGLE-PAGE GAME APP SHELL (Responsive Portrait 9:16 & Landscape 16:9, Zero New Tabs!) -->
+  <main class="stage-only-shell">
+    <div id="stage-frame" class="stage-frame">
+      <canvas id="scene-canvas"></canvas>
+
+      <!-- One-click Audio Unlock (Auto-hidden in OBS / after first tap) -->
+      <div id="audio-unlock-banner" class="audio-unlock-banner hidden">
+        <button id="btn-unlock-audio" class="btn-unlock-audio">🔊 Aktifkan Audio Panggung LIVE</button>
+      </div>
+
+      <!-- Clean Mode 1-Click Restore Eye Button (Visible ONLY when Host hides HUD!) -->
+      <button id="btn-restore-hud" class="hud-restore-btn hidden" title="Tampilkan HUD & Kontrol">👁️ Tampilkan HUD</button>
+
+      <!-- UNIFIED FLEXBOX TOP BAR + SLEEK BROADCAST HUD (Zero Overlap on BOTH Desktop 16:9 & Portrait 9:16!) -->
+      <header id="stage-hud-top" class="stage-hud-top">
+        <div class="hud-top-row">
+          <!-- Left Controls (Hidden in OBS & Main Menu) -->
+          <div id="ingame-corner-bar" class="ingame-corner-left hidden">
+            <button id="btn-open-hamburger" class="corner-icon-btn" title="Menu & Pengaturan (☰)">☰ <span>Menu</span></button>
+            <button id="btn-toggle-hud" class="corner-icon-btn subtle" title="Mode Bersih (Sembunyikan HUD)">👁️ <span>Bersih</span></button>
+          </div>
+
+          <!-- Ultra-Sleek 1-Line Translucent Broadcast Pill (Keeps 3D Stage & Neon Sign Wide Open!) -->
+          <div id="broadcast-pill" class="broadcast-pill">
+            <div class="broadcast-inline">
+              <div class="broadcast-head">
+                <span class="live-dot"></span>
+                <span id="banner-title" class="banner-title">PANGGUNG JOKES RECEH</span>
+                <span id="banner-sub" class="banner-sub hidden">LIVE STAND-UP COMEDY 3D</span>
+              </div>
+              <span class="hud-divider"></span>
+              <div class="banner-stats">
+                <span title="Total Tampil">🎤 <strong id="count-performed">0</strong></span>
+                <span class="sep">•</span>
+                <span title="Golden Receh">🏆 <strong id="count-golden">0</strong></span>
+                <span class="sep">•</span>
+                <span title="Antrean">📋 <strong id="count-queue">0</strong></span>
+              </div>
+            </div>
+            <div id="live-telemetry-row" class="live-telemetry-row">
+              <span id="live-clock" class="live-clock-badge">00:00 • --:--:--</span>
+              <canvas id="live-audio-viz" width="240" height="24"></canvas>
+              <span id="live-judge-pill" class="live-judge-pill">0/3 JURI</span>
+            </div>
+          </div>
+
+          <!-- Right Controls (Hidden in OBS & Main Menu) -->
+          <div id="ingame-corner-right" class="corner-right-group hidden">
+            <button id="btn-quick-customize" class="corner-icon-btn" title="Edit Karakter & Nama In-Game">🎨 <span>Karakter</span></button>
+            <button id="btn-open-qr" class="corner-icon-btn primary" title="Invite Juri & Remote HP">📨 <span>Invite</span></button>
+          </div>
+        </div>
+
+        <!-- Secondary Slim 1-Line Strip (Sultan Marquee + Phase Countdown + Compact OBS Mirror Pill) -->
+        <div class="hud-sub-strip">
+          <div id="sultan-hof-banner" class="sultan-hof-banner hidden">
+            <span class="hof-crown">👑</span>
+            <div class="hof-marquee-clip"><span id="sultan-hof-text" class="hof-marquee-track">TOP SULTAN HALL OF FAME: —</span></div>
+          </div>
+
+          <div id="stage-phase-banner" class="stage-phase-banner hidden">
+            <span id="stage-phase-text">⚖️ SESI PENILAIAN JURI</span>
+            <strong id="stage-phase-timer" class="phase-timer hidden">20s</strong>
+          </div>
+
+          <div id="mirror-mode-pill" class="mirror-pill hidden">🔇 OBS Mirror</div>
+        </div>
+      </header>
+
+      <!-- GIFT & GOLDEN BUZZER ALERT TOAST -->
+      <div id="gift-alert" class="gift-alert hidden">
+        <div id="gift-alert-title" class="gift-alert-title">⚡ MIC PRIORITAS #1!</div>
+        <div id="gift-alert-sub" class="gift-alert-sub">Penonton maju ke urutan paling depan!</div>
+      </div>
+
+      <!-- LOWER SHOW CARDS (Giant Ultra-Contrast Mobile Readable + Sultan Diamond/Gold Frame!) -->
+      <section class="stage-hud-bottom">
+        <div id="joke-card" class="joke-card hidden">
+          <div id="joke-avatar" class="joke-avatar">P</div>
+          <div class="joke-body">
+            <div class="joke-meta-row">
+              <span id="joke-meta" class="joke-meta">Penonton (@live)</span>
+              <span id="joke-vip-badge" class="vip-chip hidden">👑 VIP</span>
+            </div>
+            <div id="joke-setup" class="joke-setup"></div>
+            <div id="joke-punchline" class="joke-punchline hidden"></div>
+          </div>
+        </div>
+
+        <div id="judge-speech-box" class="judge-speech-box hidden">
+          <div class="judge-speech-head">
+            <div>
+              <span id="judge-speaker-name" class="judge-speaker-name">BANG BUDI</span>
+              <span id="judge-speaker-role" class="judge-speaker-role">Juri Receh</span>
+            </div>
+            <span id="judge-speaking-wave" class="speaking-wave hidden"><i></i><i></i><i></i><i></i></span>
+          </div>
+          <div id="judge-reply-text" class="judge-reply-text"></div>
+        </div>
+
+        <div id="scoreboard-hud" class="scoreboard-hud hidden">
+          <div id="score-trio-grid" class="score-trio"></div>
+          <div class="meter-track">
+            <div id="score-meter-fill" class="meter-fill"></div>
+          </div>
+          <div id="score-total-text" class="score-total-text">MENUNGGU PENILAIAN...</div>
+          <div id="score-verdict-banner" class="verdict-banner hidden">GOLDEN RECEH!</div>
+        </div>
+      </section>
+
+      <!-- PC HOST IN-GAME ACTION & JUDGING DOCK (Auto-hidden in ?obs=1 and Main Menu!) -->
+      <section id="pc-host-dock" class="pc-host-dock hidden">
+        <!-- v7.1 Auto-Popup Direct 1-10 Score Panel (Auto-Expression from Score!) -->
+        <div id="pc-judge-panel" class="pc-judge-panel hidden">
+          <div class="pc-judge-head">
+            <span id="pc-judge-step-title">⭐ PILIH NILAI JURI (1 – 10) • EKSPRESI OTOMATIS</span>
+            <span id="pc-judge-countdown" class="pc-countdown-chip">20 dtk</span>
+          </div>
+          <div id="pc-score-hint" class="mini-note" style="margin-bottom:6px;text-align:center;">1–3 Garing • 4–6 Datar • 7–8 Senyum Puas • 9–10 Ngakak Heboh</div>
+          <div id="pc-score-row" class="pc-score-row"></div>
+          <div id="pc-waiting-row" class="pc-waiting-row hidden">⏳ Menunggu juri lain selesai menilai...</div>
+        </div>
+
+        <!-- Stage 3 Sequential Talking Turn Bar -->
+        <div id="pc-talk-bar" class="pc-talk-bar hidden">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <div id="pc-talk-label" class="pc-talk-label">🎙️ GILIRAN KAMU BERKOMENTAR!</div>
+            <span id="pc-talk-timer" class="pc-countdown-chip hidden">12 dtk</span>
+          </div>
+          <button id="btn-pc-talk-done" class="dock-btn success">✅ SELESAI BERKOMENTAR</button>
+        </div>
+
+        <!-- Floating Camera Pop-up Pill (HP / Portrait mode — right above bottom bar) -->
+        <div id="pc-cam-popup" class="pc-cam-popup hidden" role="menu" aria-label="Kontrol Kamera">
+          <button class="dock-btn cam-btn" data-cam="wide_stage">🎬 Panggung</button>
+          <button class="dock-btn cam-btn" data-cam="judges_panel">👥 Meja Juri</button>
+          <button class="dock-btn cam-btn" data-cam="judge_0">🎥 J1</button>
+          <button class="dock-btn cam-btn" data-cam="judge_1">🎥 J2</button>
+          <button class="dock-btn cam-btn" data-cam="judge_2">🎥 J3</button>
+        </div>
+
+        <!-- Compact Quick Controls & Manual Camera Director -->
+        <div class="pc-dock-strip">
+          <button id="btn-pc-mic" class="dock-btn mic-off" title="Aktifkan Mic Host PC">🎙️ <span class="lbl-full">Mic Mati</span><span class="lbl-short">Mic</span></button>
+          <button id="btn-pc-start-judge" class="dock-btn gold" title="Mulai Sesi Penilaian">⭐ Nilai</button>
+          <button id="btn-pc-skip" class="dock-btn" title="Lewati Peserta">⏭️ Lewati</button>
+          <button id="btn-pc-cam-toggle" class="dock-btn cam-toggle-btn" title="Kontrol Kamera" aria-expanded="false">🎥 Kamera</button>
+          <span class="dock-sep dock-desktop-only"></span>
+          <button class="dock-btn cam-btn dock-desktop-only" data-cam="wide_stage">🎬 Panggung</button>
+          <button class="dock-btn cam-btn dock-desktop-only" data-cam="judges_panel">👥 Meja Juri</button>
+          <button class="dock-btn cam-btn dock-desktop-only" data-cam="judge_0">🎥 J1</button>
+          <button class="dock-btn cam-btn dock-desktop-only" data-cam="judge_1">🎥 J2</button>
+          <button class="dock-btn cam-btn dock-desktop-only" data-cam="judge_2">🎥 J3</button>
+        </div>
+      </section>
+
+      <!-- ======================================================================
+           1. MAIN MENU 3D OVERLAY (Live 60 FPS Animated Stage Behind! Hidden in ?obs=1)
+           ====================================================================== -->
+      <div id="main-menu-overlay" class="main-menu-overlay">
+        <div class="main-menu-card">
+          <div class="menu-logo-badge">🎤 LIVE STAND-UP COMEDY 3D • ALL-IN-ONE</div>
+          <h1 class="menu-title">PANGGUNG<br /><span>JOKES RECEH 3D</span></h1>
+          <p class="menu-desc">Stand-Up Interaktif TikTok LIVE • 360° Custom Karakter • 9-Tier Gift Sultan • Native HD 60 FPS</p>
+
+          <div class="menu-btn-stack">
+            <button id="btn-menu-play-game" class="menu-btn primary">
+              <span class="m-ico">🎭</span>
+              <span class="m-txt"><strong>PLAY GAME</strong><small>Kustom Karakter 3D &amp; Jadi Host Juri LIVE</small></span>
+            </button>
+            <button id="btn-menu-play-ai" class="menu-btn accent">
+              <span class="m-ico">🤖</span>
+              <span class="m-txt"><strong>PLAY AI MODE</strong><small>Otomatis 3 Juri AI (Bang Budi, Bu Sinta, Om Dika)</small></span>
+            </button>
+            <div class="menu-btn-row-2">
+              <button id="btn-menu-settings" class="menu-btn subtle">⚙️ SETTINGS</button>
+              <button id="btn-menu-invite" class="menu-btn subtle">📨 INVITE &amp; QR HP</button>
+            </div>
+            <button id="btn-menu-director-standby" class="menu-link-btn">👀 Masuk Mode Sutradara (0 Juri — Gabung via HP)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ======================================================================
+           2. 360° 3D CHARACTER CUSTOMIZER MODAL (Join Game & In-Game Edit Without Leaving Room!)
+           ====================================================================== -->
+      <div id="customizer-modal" class="spa-modal-backdrop hidden">
+        <div class="customizer-shell">
+          <div class="cust-header">
+            <div>
+              <h2 id="cust-modal-title">🎭 Kustom Karakter 3D Juri</h2>
+              <p>Geser karakter untuk putar 360° • Perubahan tampil real-time di panggung LIVE!</p>
+            </div>
+            <button id="btn-cust-close" class="spa-close-btn">✕</button>
+          </div>
+
+          <div class="cust-body">
+            <div class="cust-preview-col">
+              <div class="cust-canvas-box">
+                <canvas id="customizer-canvas"></canvas>
+                <div class="cust-drag-hint">👆 Geser untuk Putar 360°</div>
+              </div>
+              <div class="cust-name-fields">
+                <label>Nama Juri di Meja 3D
+                  <input id="inp-cust-name" type="text" maxlength="18" value="HOST UTAMA" placeholder="Nama kamu..." />
+                </label>
+                <label>Julukan / Role
+                  <input id="inp-cust-role" type="text" maxlength="18" value="Host Utama" placeholder="Host Utama / Juri..." />
+                </label>
+              </div>
+            </div>
+
+            <div class="cust-controls-col">
+              <div class="cust-section">
+                <div class="cust-label">1. Karakter Dasar</div>
+                <div id="cust-base-grid" class="cust-chip-grid"></div>
+              </div>
+              <div class="cust-section">
+                <div class="cust-label">2. Warna Kostum</div>
+                <div id="cust-outfit-row" class="cust-swatch-row"></div>
+              </div>
+              <div class="cust-section">
+                <div class="cust-label">3. Gaya Rambut</div>
+                <div id="cust-hair-grid" class="cust-pill-row"></div>
+              </div>
+              <div class="cust-section">
+                <div class="cust-label">4. Warna Rambut</div>
+                <div id="cust-hair-color-row" class="cust-swatch-row"></div>
+              </div>
+              <div class="cust-section">
+                <div class="cust-label">5. Kacamata &amp; Aksesoris</div>
+                <div id="cust-glasses-row" class="cust-pill-row"></div>
+                <div id="cust-neck-row" class="cust-pill-row" style="margin-top:6px;"></div>
+                <label class="cust-toggle-check">
+                  <input id="chk-cust-crown" type="checkbox" />
+                  <span>👑 Pakai Mahkota Emas Sultan</span>
+                </label>
+              </div>
+              <div class="cust-section">
+                <div class="cust-label">6. Ekspresi Default</div>
+                <div id="cust-emotion-row" class="cust-pill-row"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="cust-footer">
+            <button id="btn-cust-cancel" class="spa-btn secondary">← Kembali</button>
+            <button id="btn-cust-confirm" class="spa-btn primary">🚀 Masuk ke Panggung</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ======================================================================
+           3. IN-GAME HAMBURGER MENU (☰) & FULL SETTINGS MODAL (All 7 Categories!)
+           ====================================================================== -->
+      <div id="hamburger-modal" class="spa-modal-backdrop hidden">
+        <div class="menu-drawer-card">
+          <div class="drawer-head">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <img src="/app-icon.png" alt="" style="width:34px;height:34px;border-radius:9px;" />
+              <div>
+                <h2>☰ Menu &amp; Pengaturan Panggung</h2>
+                <p id="menu-status-sub">Semua pengaturan real-time tanpa keluar dari ruangan</p>
+              </div>
+            </div>
+            <button id="btn-close-hamburger" class="spa-close-btn">✕ Tutup</button>
+          </div>
+
+          <div class="drawer-tabs" id="drawer-tabs">
+            <button class="d-tab active" data-tab="live">📡 TikTok &amp; Simulasi</button>
+            <button class="d-tab" data-tab="stage_studio">🏛️ Panggung &amp; Bot Juri</button>
+            <button class="d-tab" data-tab="graphics">🎨 Grafik</button>
+            <button class="d-tab" data-tab="audio">🔊 Audio</button>
+            <button class="d-tab" data-tab="ai">🧠 AI &amp; TTS</button>
+            <button class="d-tab" data-tab="display">💬 Tampilan</button>
+          </div>
+
+          <div class="drawer-scroll">
+            <!-- TAB 1: TIKTOK LIVE + OFFLINE SIMULATOR + 9-TIER GIFT COINS + QUEUE -->
+            <div class="d-pane active" data-pane="live">
+              <div class="set-box">
+                <div class="set-box-head">
+                  <strong>📡 Koneksi TikTok LIVE</strong>
+                  <span id="tiktok-conn-pill" class="status-pill">Offline</span>
+                </div>
+                <div class="input-row">
+                  <input id="inp-tiktok-user" type="text" placeholder="@username TikTok kamu..." />
+                  <button id="btn-tiktok-connect" class="spa-btn primary sm">🔌 Hubungkan</button>
+                  <button id="btn-tiktok-disconnect" class="spa-btn secondary sm">Putus</button>
+                </div>
+              </div>
+
+              <div class="set-box">
+                <div class="set-box-head"><strong>🎤 Simulator Komentar Penonton (Anti-Spam Lock Aktif)</strong></div>
+                <div class="input-row-2">
+                  <input id="inp-sim-nick" type="text" value="Budi Receh" placeholder="Nama penonton" />
+                  <input id="inp-sim-user" type="text" value="budireceh99" placeholder="@username" />
+                </div>
+                <div class="input-row" style="margin-top:6px;">
+                  <input id="inp-sim-comment" type="text" placeholder="Ketik jokes receh simulasi..." />
+                  <button id="btn-sim-random" class="spa-btn secondary sm" title="Ambil contoh jokes acak">🎲</button>
+                  <button id="btn-sim-send" class="spa-btn primary sm">🚀 Kirim</button>
+                </div>
+                <div id="sim-feedback" class="mini-note"></div>
+              </div>
+
+              <div class="set-box">
+                <div class="set-box-head"><strong>🎁 Simulator Gift Akumulasi Koin (9 Tier: +1 s/d 500++ SULTAN)</strong></div>
+                <div class="input-row-2" style="margin-bottom:8px;">
+                  <input id="inp-gift-user" type="text" value="budireceh99" placeholder="@username pemberi gift" />
+                  <input id="inp-gift-nick" type="text" value="Sultan Budi" placeholder="Nama pemberi gift" />
+                </div>
+                <div id="gift-coin-btn-grid" class="gift-coin-grid">
+                  <button class="coin-sim-btn" data-coins="1">🪙 +1<span>+1 Rank</span></button>
+                  <button class="coin-sim-btn" data-coins="5">🔥 +5<span>+5 Rank</span></button>
+                  <button class="coin-sim-btn" data-coins="10">⚡ +10<span>Skip 20</span></button>
+                  <button class="coin-sim-btn" data-coins="30">👑 +30<span>Auto #1</span></button>
+                  <button class="coin-sim-btn" data-coins="50">✨ +50<span>Aura VIP</span></button>
+                  <button class="coin-sim-btn gold" data-coins="100">🏆 +100<span>Gold 10</span></button>
+                  <button class="coin-sim-btn gold" data-coins="200">💥 +200<span>Reset 0</span></button>
+                  <button class="coin-sim-btn sultan" data-coins="400">👑 +400<span>Takeover</span></button>
+                  <button class="coin-sim-btn god" data-coins="500">💎 +500<span>SULTAN!</span></button>
+                </div>
+              </div>
+
+              <div class="set-box">
+                <div class="set-box-head">
+                  <strong>📋 Antrean Panggung (<span id="menu-queue-count">0</span>)</strong>
+                  <div style="display:flex;gap:6px;">
+                    <button id="btn-menu-pause" class="spa-btn secondary xs">⏸ Jeda</button>
+                    <button id="btn-menu-clear-q" class="spa-btn secondary xs">🧹 Kosongkan</button>
+                    <button id="btn-menu-reset-stage" class="spa-btn danger xs">↺ Reset</button>
+                  </div>
+                </div>
+                <div id="menu-queue-list" class="menu-queue-list"></div>
+              </div>
+            </div>
+
+            <!-- TAB 2: GRAFIK & VELOCITY MOTION BLUR -->
+            <div class="d-pane" data-pane="graphics">
+              <div class="set-box">
+                <div class="set-box-head"><strong>🎨 Kualitas Grafik 3D</strong></div>
+                <div class="seg-row" id="gfx-quality-row">
+                  <button class="seg-btn" data-quality="low">Low</button>
+                  <button class="seg-btn" data-quality="medium">Medium</button>
+                  <button class="seg-btn" data-quality="high">High</button>
+                  <button class="seg-btn active" data-quality="ultra">Ultra</button>
+                </div>
+
+                <label class="toggle-row">
+                  <span>🎥 Velocity Camera Motion Blur <small>(Hanya aktif saat kamera bergerak cepat)</small></span>
+                  <input id="chk-motion-blur" type="checkbox" checked />
+                </label>
+                <label class="toggle-row">
+                  <span>📷 Depth of Field <small>(Blur bokeh halus latar belakang jauh • Otomatis mati di Low)</small></span>
+                  <input id="chk-enable-dof" type="checkbox" checked />
+                </label>
+                <label class="toggle-row">
+                  <span>✨ Bloom &amp; Efek Cahaya Panggung</span>
+                  <input id="chk-enable-bloom" type="checkbox" checked />
+                </label>
+                <label class="toggle-row">
+                  <span>🪞 Refleksi Lantai Panggung (Planar)</span>
+                  <input id="chk-enable-refl" type="checkbox" checked />
+                </label>
+                <label class="toggle-row">
+                  <span>🎞️ Mode Layar Bingkai 9:16 TikTok <small>(Matikan untuk Fullscreen Responsif)</small></span>
+                  <input id="chk-frame-916" type="checkbox" />
+                </label>
+
+                <div class="slider-row">
+                  <div class="slider-head"><span>Resolusi Render (DPR Scale)</span><strong id="val-dpr-scale">1.00x</strong></div>
+                  <input id="rng-dpr-scale" type="range" min="0.75" max="1.5" step="0.05" value="1.0" />
+                </div>
+                <div class="slider-row">
+                  <div class="slider-head"><span>Camera FOV Offset</span><strong id="val-fov-off">0°</strong></div>
+                  <input id="rng-fov-off" type="range" min="-10" max="14" step="1" value="0" />
+                </div>
+                <div class="slider-row">
+                  <div class="slider-head"><span>Jarak Kamera</span><strong id="val-cam-dist">0.0m</strong></div>
+                  <input id="rng-cam-dist" type="range" min="-1.0" max="1.5" step="0.1" value="0" />
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 3: AUDIO (BGM & SFX TERPISAH + SOUNDBOARD) -->
+            <div class="d-pane" data-pane="audio">
+              <div class="set-box">
+                <div class="set-box-head"><strong>🔊 Volume Audio Independen</strong></div>
+                <div class="slider-row">
+                  <div class="slider-head"><span>🎵 Volume BGM (Musik Latar)</span><strong id="val-bgm-vol">72%</strong></div>
+                  <input id="rng-bgm-vol" type="range" min="0" max="100" step="2" value="72" />
+                </div>
+                <div class="slider-row">
+                  <div class="slider-head"><span>💥 Volume SFX (Efek Suara)</span><strong id="val-sfx-vol">90%</strong></div>
+                  <input id="rng-sfx-vol" type="range" min="0" max="125" step="5" value="90" />
+                </div>
+                <label class="toggle-row">
+                  <span>🎙️ Mode Mic Host (Kecilkan BGM Otomatis)</span>
+                  <input id="chk-host-mic-duck" type="checkbox" />
+                </label>
+              </div>
+
+              <div class="set-box">
+                <div class="set-box-head">
+                  <strong>🥁 Soundboard Bawaan</strong>
+                  <button id="btn-pc-stop-all-sfx" class="spa-btn danger xs">🛑 Stop All SFX</button>
+                </div>
+                <div class="sfx-grid">
+                  <button class="sfx-pad" data-sfx="ba_dum_tss">🥁 Ba Dum Tss</button>
+                  <button class="sfx-pad" data-sfx="laugh_crowd">😂 Ngakak</button>
+                  <button class="sfx-pad" data-sfx="cricket_garing">🦗 Jangkrik</button>
+                  <button class="sfx-pad" data-sfx="buzzer_red">🚨 Buzzer Merah</button>
+                  <button class="sfx-pad" data-sfx="golden_siren">🏆 Golden Buzzer</button>
+                  <button class="sfx-pad" data-sfx="tomato_splat">🍅 Lempar Tomat</button>
+                </div>
+              </div>
+
+              <!-- v7.1 CUSTOM BGM & SFX LIBRARY + WAVEFORM AUDIO CUTTER (HOST ONLY!) -->
+              <div class="set-box" id="pc-audio-library-mount"></div>
+            </div>
+
+            <!-- TAB 4: OTAK AI + DUAL INDEPENDENT TTS + LIVE ELEVENLABS CREDIT MONITOR -->
+            <div class="d-pane" data-pane="ai">
+              <div class="set-box">
+                <div class="set-box-head"><strong>🤖 Mode Panel Juri &amp; Otak AI</strong></div>
+                <div class="seg-row" id="judge-mode-row">
+                  <button class="seg-btn active" data-jmode="live_panel">🎤 Juri Manusia LIVE (0–3)</button>
+                  <button class="seg-btn" data-jmode="ai">🤖 3 Juri AI Otomatis</button>
+                </div>
+                <div class="input-row-2" style="margin-top:8px;">
+                  <label class="field-lbl">Otak AI Evaluasi
+                    <select id="sel-ai-provider">
+                      <option value="auto">Auto (Gemini → Groq → OpenAI)</option>
+                      <option value="gemini">Google Gemini</option>
+                      <option value="groq">Groq Llama</option>
+                      <option value="openai">OpenAI</option>
+                      <option value="offline">Offline Instant</option>
+                    </select>
+                  </label>
+                  <label class="field-lbl">Countdown Timer Penilaian
+                    <select id="sel-judge-countdown">
+                      <option value="12">12 Detik</option>
+                      <option value="20" selected>20 Detik (Default)</option>
+                      <option value="30">30 Detik</option>
+                      <option value="45">45 Detik</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="input-row-2" style="margin-top:8px;">
+                  <label class="field-lbl">Perpindahan Giliran Komentar Juri
+                    <select id="sel-judge-turn-mode">
+                      <option value="manual" selected>🖐️ Manual (Tekan Tombol Selesai)</option>
+                      <option value="auto">⏱️ Otomatis (Timer Pindah Juri)</option>
+                    </select>
+                  </label>
+                  <label class="field-lbl">Durasi Timer Auto-Pindah Juri
+                    <select id="sel-judge-turn-sec">
+                      <option value="8">8 Detik / Juri</option>
+                      <option value="12" selected>12 Detik / Juri</option>
+                      <option value="15">15 Detik / Juri</option>
+                      <option value="20">20 Detik / Juri</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <div class="set-box">
+                <div class="set-box-head"><strong>🗣️ Dual TTS Independen (Peserta vs Juri AI)</strong></div>
+                <div class="input-row-2">
+                  <label class="field-lbl">Suara Peserta (Kontestan)
+                    <select id="sel-contestant-tts">
+                      <option value="elevenlabs">⭐ ElevenLabs AI (Premium)</option>
+                      <option value="free">🆓 Mode Gratis (Edge/Google TTS)</option>
+                    </select>
+                  </label>
+                  <label class="field-lbl">Suara Juri AI
+                    <select id="sel-judge-tts">
+                      <option value="elevenlabs">⭐ ElevenLabs AI (Premium)</option>
+                      <option value="free">🆓 Mode Gratis (Edge/Google TTS)</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <!-- LIVE ELEVENLABS CREDIT MONITOR & API KEY SWAP (HOST ONLY!) -->
+              <div class="set-box el-credit-box">
+                <div class="set-box-head">
+                  <strong>💎 Monitor Sisa Kredit ElevenLabs (Host Only)</strong>
+                  <button id="btn-refresh-el-credits" class="spa-btn secondary xs">🔄 Cek</button>
+                </div>
+                <div class="el-credit-stats">
+                  <div class="el-remaining" id="el-credit-remaining">Memuat saldo...</div>
+                  <div class="el-tier" id="el-credit-tier">—</div>
+                </div>
+                <div class="meter-track" style="height:8px;margin:8px 0;">
+                  <div id="el-credit-bar" class="meter-fill" style="width:0%;background:linear-gradient(90deg,#34d399,#fbbf24);"></div>
+                </div>
+                <div class="input-row">
+                  <input id="inp-el-apikey" type="password" placeholder="Tempel ElevenLabs API Key baru (ganti live tanpa restart)..." />
+                  <button id="btn-swap-el-key" class="spa-btn primary sm">💾 Ganti Key</button>
+                </div>
+                <div id="el-key-msg" class="mini-note"></div>
+              </div>
+            </div>
+
+            <!-- TAB 1.5: KUSTOMISASI PAPAN NEON, HEADER LIVE, MEJA JURI & 3 BOT JURI AI -->
+            <div class="d-pane" data-pane="stage_studio">
+              <div class="set-box">
+                <div class="set-box-head">
+                  <strong>🪩 Papan Neon Belakang, UI Live Atas &amp; Layar LED</strong>
+                  <button id="btn-save-stage-branding" class="spa-btn primary xs">💾 Terapkan Live</button>
+                </div>
+                <div class="input-row-2">
+                  <label class="field-lbl">Judul Utama (Neon &amp; UI Atas)
+                    <input id="inp-show-title" type="text" maxlength="28" placeholder="PANGGUNG JOKES RECEH" />
+                  </label>
+                  <label class="field-lbl">Subjudul (Neon &amp; UI Atas)
+                    <input id="inp-show-subtitle" type="text" maxlength="34" placeholder="LIVE STAND-UP COMEDY 3D" />
+                  </label>
+                </div>
+                <div class="input-row-2" style="margin-top:8px;">
+                  <label class="field-lbl">Judul Layar LED Standby
+                    <input id="inp-led-title" type="text" maxlength="24" placeholder="OPEN MIC LIVE!" />
+                  </label>
+                  <label class="field-lbl">Subjudul Layar LED Standby
+                    <input id="inp-led-sub" type="text" maxlength="36" placeholder="KIRIM JOKES RECEHMU DI KOMENTAR!" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="set-box">
+                <div class="set-box-head"><strong>🏛️ Kustomisasi Meja Juri</strong></div>
+                <div class="input-row-2">
+                  <label class="field-lbl">Judul Papan Depan Meja
+                    <input id="inp-desk-title" type="text" maxlength="28" placeholder="PANGGUNG JOKES RECEH" />
+                  </label>
+                  <label class="field-lbl">Teks Standby Meja Juri
+                    <input id="inp-desk-sub" type="text" maxlength="22" placeholder="SIAP NGAKAK!" />
+                  </label>
+                </div>
+                <div class="input-row" style="margin-top:8px;">
+                  <label class="field-lbl" style="flex:1;">Tema Warna &amp; Bahan Meja Juri
+                    <select id="sel-desk-theme">
+                      <option value="classic_gold">🏆 Klasik Mahoni &amp; Emas (Default)</option>
+                      <option value="cyber_neon">⚡ Cyber Neon Ungu &amp; Cyan</option>
+                      <option value="royal_velvet">👑 Royal Merah Beludru &amp; Emas</option>
+                      <option value="midnight_ice">❄️ Midnight Silver &amp; Biru Es</option>
+                      <option value="studio_rose">🌸 Glam Rose Gold &amp; Plum</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <div class="set-box">
+                <div class="set-box-head">
+                  <strong>🤖 Kustom 3 Bot Juri AI (Nama, Gender, Watak &amp; Style 3D)</strong>
+                  <button id="btn-reset-ai-judges" class="spa-btn secondary xs">↺ Default</button>
+                </div>
+                <div id="bot-judge-tabs" class="bot-judge-tabs">
+                  <button class="bot-tab active" data-bidx="0">Juri #1</button>
+                  <button class="bot-tab" data-bidx="1">Juri #2</button>
+                  <button class="bot-tab" data-bidx="2">Juri #3</button>
+                </div>
+
+                <div class="input-row-2" style="margin-top:8px;">
+                  <label class="field-lbl">Nama Bot Juri (di Meja &amp; AI)
+                    <input id="inp-bot-name" type="text" maxlength="18" placeholder="BANG BUDI" />
+                  </label>
+                  <label class="field-lbl">Jabatan / Tagline Meja
+                    <input id="inp-bot-role" type="text" maxlength="20" placeholder="Juri Receh" />
+                  </label>
+                </div>
+
+                <div class="input-row-2" style="margin-top:8px;">
+                  <label class="field-lbl">Gender (3D + Suara TTS)
+                    <select id="sel-bot-gender">
+                      <option value="male">👨 Pria (Suara &amp; Model Cowok)</option>
+                      <option value="female">👩 Wanita (Suara &amp; Model Cewek)</option>
+                    </select>
+                  </label>
+                  <label class="field-lbl">Watak / Kepribadian AI
+                    <select id="sel-bot-personality">
+                      <option value="receh">🤣 Persona A — Si Receh (Gampang Ngakak)</option>
+                      <option value="gaul">😎 Persona B — Anak Gaul / Hype Jaksel</option>
+                      <option value="jutek">🧐 Persona C — Juri Jutek / Sarkas / Deadpan</option>
+                      <option value="absurd">🤪 Persona D — Si Absurd / Bapak-Bapak Santai</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label class="field-lbl" style="margin-top:8px;">Catatan Watak Kustom (Opsional — Mempengaruhi Komentar AI)
+                  <input id="inp-bot-custom-pers" type="text" maxlength="140" placeholder="Contoh: Suka pakai bahasa Jawa halus dan sering bahas kopi..." />
+                </label>
+
+                <div class="input-row-2" style="margin-top:8px;">
+                  <label class="field-lbl">Model Karakter Dasar
+                    <select id="sel-bot-avatar">
+                      <option value="bang_budi">😄 Bang Budi (Batik)</option>
+                      <option value="bu_sinta">🧐 Bu Sinta (Blazer)</option>
+                      <option value="om_dika">🤯 Om Dika (Jas Ungu)</option>
+                      <option value="raka_street">😎 Raka Komika (Jaket)</option>
+                      <option value="sari_glam">✨ Sari Stand-Up (Glam)</option>
+                      <option value="boss_sultan">👑 Boss Sultan (Tuksedo)</option>
+                    </select>
+                  </label>
+                  <label class="field-lbl">Gaya Rambut
+                    <select id="sel-bot-hair">
+                      <option value="quiff">Pompadour</option>
+                      <option value="curly">Keriting</option>
+                      <option value="spiky">Spike</option>
+                      <option value="bob">Bob Salon</option>
+                      <option value="ponytail">Ponytail</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div class="input-row-2" style="margin-top:8px;">
+                  <label class="field-lbl">Kacamata
+                    <select id="sel-bot-glasses">
+                      <option value="none">Tanpa Kacamata</option>
+                      <option value="round">Bulat</option>
+                      <option value="cat">Cat-Eye</option>
+                      <option value="cool">Sunglasses</option>
+                    </select>
+                  </label>
+                  <label class="field-lbl">Aksesoris Leher
+                    <select id="sel-bot-neck">
+                      <option value="none">Polos</option>
+                      <option value="bowtie">Dasi Kupu</option>
+                      <option value="tie">Dasi Formal</option>
+                      <option value="suspenders">Suspenders</option>
+                      <option value="scarf">Syal</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div class="input-row-2" style="margin-top:8px;">
+                  <label class="field-lbl">Warna Kostum Utama
+                    <input id="inp-bot-outfit" type="color" value="#d97706" style="height:34px;padding:2px;" />
+                  </label>
+                  <label class="field-lbl">Warna Rambut
+                    <input id="inp-bot-haircol" type="color" value="#261a14" style="height:34px;padding:2px;" />
+                  </label>
+                </div>
+
+                <div class="input-row-2" style="margin-top:8px;">
+                  <label class="toggle-row" style="margin:0;">
+                    <span>👑 Mahkota Emas</span>
+                    <input id="chk-bot-crown" type="checkbox" />
+                  </label>
+                  <label class="toggle-row" style="margin:0;">
+                    <span>👨 Kumis (Pria)</span>
+                    <input id="chk-bot-mustache" type="checkbox" />
+                  </label>
+                </div>
+
+                <div class="studio-action-row" style="margin-top:10px;">
+                  <button id="btn-save-bot-judge" class="spa-btn primary sm">💾 Simpan &amp; Terapkan Bot Juri Ini</button>
+                  <button id="btn-test-cricket-vfx" class="spa-btn secondary sm">🦗 Tes Animasi Jangkrik</button>
+                  <button id="btn-test-tomato-vfx" class="spa-btn secondary sm">🍅 Tes Lempar Tomat</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 5: TAMPILAN KOMENTAR PENONTON & HUD -->
+            <div class="d-pane" data-pane="display">
+              <div class="set-box">
+                <div class="set-box-head"><strong>💬 Tampilan Kartu Komentar Penonton</strong></div>
+                <label class="toggle-row">
+                  <span>🖼️ Tampilkan Foto Profil (Avatar) Penonton</span>
+                  <input id="chk-show-avatar" type="checkbox" checked />
+                </label>
+                <label class="toggle-row">
+                  <span>🏷️ Tampilkan Username Penonton</span>
+                  <input id="chk-show-username" type="checkbox" checked />
+                </label>
+                <label class="toggle-row">
+                  <span>📢 Tampilkan Banner Judul Atas</span>
+                  <input id="chk-show-banner" type="checkbox" checked />
+                </label>
+                <label class="toggle-row">
+                  <span>⏱️ Tampilkan Jam Live &amp; Spektrum Audio</span>
+                  <input id="chk-show-telemetry" type="checkbox" checked />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="drawer-footer">
+            <button id="btn-menu-edit-char" class="spa-btn secondary">🎨 Edit Karakter &amp; Nama</button>
+            <button id="btn-menu-open-invite" class="spa-btn secondary">📨 Invite Juri (QR)</button>
+            <button id="btn-menu-back-main" class="spa-btn danger">🏠 Kembali ke Main Menu</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ======================================================================
+           4. INVITE JURI & REMOTE HP QR MODAL (100% In-App Overlay)
+           ====================================================================== -->
+      <div id="qr-modal" class="spa-modal-backdrop hidden">
+        <div class="qr-card">
+          <div class="qr-head">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <img src="/app-icon.png" alt="" style="width:36px;height:36px;border-radius:10px;" />
+              <div>
+                <h2>📨 Invite Juri Tamu &amp; Remote HP Host</h2>
+                <p id="qr-lan-info">Scan QR pakai kamera HP — Link otomatis mengikuti domain aktif aplikasi!</p>
+              </div>
+            </div>
+            <button id="btn-close-qr" class="qr-close-btn">✕ Tutup</button>
+          </div>
+
+          <div class="qr-protocol-row">
+            <span id="qr-origin-badge" class="proto-btn active" style="cursor:default;">🌐 Domain Aktif Otomatis</span>
+            <button id="btn-qr-mode-https" class="proto-btn active hidden">🔒 Wi-Fi HTTPS (Mic Aktif)</button>
+            <button id="btn-qr-mode-http" class="proto-btn hidden">⚡ Wi-Fi HTTP (Tanpa Warning)</button>
+            <span id="qr-room-badge" class="qr-room-badge">Room: RC-XXXX • 0/3 Juri</span>
+          </div>
+
+          <div id="qr-localhost-warn" class="qr-local-warn hidden">
+            <strong>⚠️ Mode Lokal PC (Bukan Hosting Internet):</strong>
+            <span>Link otomatis dialihkan dari <code>localhost</code> ke IP Wi-Fi lokal (hanya bisa diakses teman di <strong>1 Wi-Fi yang sama</strong>, tanpa Mic). Untuk teman dari <strong>internet/4G/beda rumah + Mic aktif</strong>, deploy ke <strong>Render / Railway</strong> lalu buka aplikasinya dari link HTTPS hosting.</span>
+          </div>
+
+          <div class="qr-grid-2">
+            <div class="qr-box host">
+              <div class="qr-box-title">🎛 1. REMOTE HOST UTAMA (/host)</div>
+              <div class="qr-box-sub">Kontrol penuh acara + Jadi Juri Utama dari HP Anda</div>
+              <div class="qr-img-wrap">
+                <img id="qr-host-img" alt="QR Remote Host" />
+              </div>
+              <div id="qr-host-url" class="qr-url-text">Memuat...</div>
+              <div class="qr-btn-row">
+                <button id="btn-copy-host-url" class="qr-mini-btn primary">📋 Salin Link Host</button>
+                <button id="btn-copy-obs" class="qr-mini-btn">📺 Salin Link OBS</button>
+              </div>
+            </div>
+
+            <div class="qr-box juri">
+              <div class="qr-box-title">🎤 2. INVITE JURI TAMU (/juri)</div>
+              <div class="qr-box-sub">Langsung masuk 360° Kustom Karakter -> Duduk di Kursi Juri (Max 3)</div>
+              <div class="qr-img-wrap">
+                <img id="qr-juri-img" alt="QR Invite Juri" />
+              </div>
+              <div id="qr-juri-url" class="qr-url-text">Memuat...</div>
+              <div class="qr-btn-row">
+                <button id="btn-copy-juri-url" class="qr-mini-btn primary">📋 Salin Link Invite</button>
+                <button id="btn-regen-qr-invite" class="qr-mini-btn">🔄 Kode Baru</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="qr-foot-note">
+            <span>📺 Link OBS 9:16 (100% Bersih tanpa tombol): <strong id="qr-obs-url">/?obs=1</strong></span>
+            <span style="color:#6ee7b7;">✅ Link &amp; QR Code otomatis memakai alamat domain aktif (Render / Railway / Custom Domain).</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="/js/app.js?v=20261230v823"></script>
+</body>
+</html>

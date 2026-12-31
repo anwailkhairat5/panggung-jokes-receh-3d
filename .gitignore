@@ -1,0 +1,15 @@
+node_modules/
+config.json
+.env
+stage-state.json
+audio-library.json
+public/uploads/
+*.zip
+*.log
+*.exe
+certs/
+.desktop-profile/
+.desktop-profile-gpu/
+scripts/_icon_prof/
+verify_*.mjs
+diag_*.mjs

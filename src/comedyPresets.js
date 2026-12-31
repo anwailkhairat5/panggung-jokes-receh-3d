@@ -1,0 +1,570 @@
+// Panggung Jokes Receh 3D — 3-Judge Character Specs, Theme Presets & Simulator Joke Bank
+
+export const JUDGES_ROSTER = [
+  {
+    id: "juri_1",
+    index: 0,
+    avatarId: "bang_budi",
+    name: "BANG BUDI",
+    shortName: "Bang Budi",
+    roleTitle: "Si Receh",
+    archetype: "receh",
+    gender: "male",
+    badgeColor: "#f59e0b",
+    ledColor: "#fbbf24",
+    personality: "Persona A — Si Receh / Mudah Terhibur: Sangat gampang ketawa ngakak mendengar jokes receh, wajah ceria, sering ketawa lepas sampai tepuk meja.",
+    defaultScoreBias: +1.7,
+    elevenVoiceDefault: "pNInz6obpgDQGcFmaJgB",
+    openaiVoiceDefault: "echo",
+    edgeVoiceDefault: "id-ID-ArdiNeural"
+  },
+  {
+    id: "juri_2",
+    index: 1,
+    avatarId: "bu_sinta",
+    name: "BU SINTA",
+    shortName: "Bu Sinta",
+    roleTitle: "Juri Sarkas",
+    archetype: "jutek",
+    gender: "female",
+    badgeColor: "#ef4444",
+    ledColor: "#f43f5e",
+    personality: "Persona C — Juri Jutek / Sarkas / Deadpan: Dingin, susah ketawa, sok kritis, ekspresi datar tapi sindirannya lucu dan cerdas.",
+    defaultScoreBias: -1.4,
+    elevenVoiceDefault: "cgSgspJ2msm6clMCkdW9",
+    openaiVoiceDefault: "coral",
+    edgeVoiceDefault: "id-ID-GadisNeural"
+  },
+  {
+    id: "juri_3",
+    index: 2,
+    avatarId: "om_dika",
+    name: "OM DIKA",
+    shortName: "Om Dika",
+    roleTitle: "Anak Gaul",
+    archetype: "gaul",
+    gender: "male",
+    badgeColor: "#a855f7",
+    ledColor: "#c084fc",
+    personality: "Persona B — Anak Gaul / Hype Jaksel-Tongkrongan: Ramah, santai, ekspresif, selalu pakai bahasa gaul kekinian (jujurly, valid, vibes, no debat).",
+    defaultScoreBias: +0.9,
+    elevenVoiceDefault: "IKne3meq5aSn9XLyUdCD",
+    openaiVoiceDefault: "ash",
+    edgeVoiceDefault: "id-ID-ArdiNeural"
+  }
+];
+
+// Judge Desk Visual Themes (Live-switchable in Settings!)
+export const DESK_THEMES = {
+  classic_gold: {
+    label: "Klasik Mahoni & Emas (Default)",
+    mahogany: "#5c2a1b",
+    walnut: "#2a120b",
+    top: "#1b1429",
+    trim: "#d4af37",
+    led: "#f59e0b"
+  },
+  cyber_neon: {
+    label: "Cyber Neon Ungu & Cyan",
+    mahogany: "#1e1b4b",
+    walnut: "#0f172a",
+    top: "#090d1f",
+    trim: "#38bdf8",
+    led: "#06b6d4"
+  },
+  royal_velvet: {
+    label: "Royal Merah Beludru & Emas",
+    mahogany: "#6b1223",
+    walnut: "#380812",
+    top: "#1c0910",
+    trim: "#fbbf24",
+    led: "#f43f5e"
+  },
+  midnight_ice: {
+    label: "Midnight Silver & Biru Es",
+    mahogany: "#1e293b",
+    walnut: "#0f172a",
+    top: "#0b1120",
+    trim: "#cbd5e1",
+    led: "#60a5fa"
+  },
+  studio_rose: {
+    label: "Glam Rose Gold & Plum",
+    mahogany: "#4a1942",
+    walnut: "#260b23",
+    top: "#1a0b1e",
+    trim: "#f9a8d4",
+    led: "#ec4899"
+  }
+};
+
+// Selectable AI Bot Judge Personality Archetypes (4 Core Contrasting Personas + Legacy Aliases!)
+export const AI_JUDGE_PERSONALITY_PRESETS = {
+  receh: {
+    label: "🤣 Persona A — Si Receh / Mudah Terhibur",
+    defaultRole: "Si Receh",
+    defaultEmotion: "giggle",
+    scoreBias: +1.7,
+    voiceTag: "[ngakak]",
+    elevenTag: "[laughs]",
+    promptDesc: "Si Receh / Mudah Terhibur: Sangat gampang ketawa ngakak mendengar jokes receh, wajah ceria, sering ketawa lepas sampai tepuk meja. Sisipkan tawa alami (Wkwkwk/Bengek/Hahaha) dan royal memberi nilai (7-10)."
+  },
+  gaul: {
+    label: "😎 Persona B — Anak Gaul / Hype Jaksel",
+    defaultRole: "Anak Gaul",
+    defaultEmotion: "friendly",
+    scoreBias: +0.9,
+    voiceTag: "[nada gaul]",
+    elevenTag: "",
+    promptDesc: "Anak Gaul / Hype Jaksel-Tongkrongan: Ramah, santai, ekspresif, selalu pakai bahasa gaul kekinian (jujurly, valid banget bro, vibes-nya dapet, asli no debat). Antusias memberi nilai (6-10)."
+  },
+  jutek: {
+    label: "🧐 Persona C — Juri Jutek / Sarkas / Deadpan",
+    defaultRole: "Juri Sarkas",
+    defaultEmotion: "deadpan",
+    scoreBias: -1.4,
+    voiceTag: "[nada datar sarkas]",
+    elevenTag: "",
+    promptDesc: "Juri Jutek / Sarkas / Deadpan: Dingin, susah ketawa, sok kritis, sindiran singkat cerdas tapi tetap lucu dan sopan (2-7)."
+  },
+  absurd: {
+    label: "🤪 Persona D — Si Absurd / Bapak-Bapak Santai",
+    defaultRole: "Si Absurd",
+    defaultEmotion: "friendly",
+    scoreBias: +0.4,
+    voiceTag: "[nada santai nyengir]",
+    elevenTag: "[giggles]",
+    promptDesc: "Si Absurd / Bapak-Bapak Logat Santai: Menanggapi jokes receh dengan logika aneh, teori ngawur, atau candaan santai khas bapak-bapak (5-9)."
+  },
+  // Backwards-compatible aliases for older saved config.json files
+  kritis: {
+    label: "🧐 Persona C — Juri Jutek / Sarkas / Deadpan",
+    canonical: "jutek",
+    defaultRole: "Juri Sarkas",
+    defaultEmotion: "deadpan",
+    scoreBias: -1.4,
+    voiceTag: "[nada datar sarkas]",
+    elevenTag: "",
+    promptDesc: "Juri Jutek / Sarkas / Deadpan: Dingin, susah ketawa, sok kritis, sindiran singkat cerdas tapi tetap lucu dan sopan (2-7)."
+  },
+  sarkas: {
+    label: "🧐 Persona C — Juri Jutek / Sarkas / Deadpan",
+    canonical: "jutek",
+    defaultRole: "Juri Sarkas",
+    defaultEmotion: "deadpan",
+    scoreBias: -1.4,
+    voiceTag: "[nada datar sarkas]",
+    elevenTag: "",
+    promptDesc: "Juri Jutek / Sarkas / Deadpan: Dingin, susah ketawa, sok kritis, sindiran singkat cerdas tapi tetap lucu dan sopan (2-7)."
+  },
+  kocak: {
+    label: "😎 Persona B — Anak Gaul / Hype Jaksel",
+    canonical: "gaul",
+    defaultRole: "Anak Gaul",
+    defaultEmotion: "friendly",
+    scoreBias: +0.9,
+    voiceTag: "[nada gaul]",
+    elevenTag: "",
+    promptDesc: "Anak Gaul / Hype Jaksel-Tongkrongan: Ramah, santai, ekspresif, selalu pakai bahasa gaul kekinian (jujurly, valid banget bro, vibes-nya dapet, asli no debat)."
+  },
+  genz: {
+    label: "😎 Persona B — Anak Gaul / Hype Jaksel",
+    canonical: "gaul",
+    defaultRole: "Anak Gaul",
+    defaultEmotion: "friendly",
+    scoreBias: +0.9,
+    voiceTag: "[nada gaul]",
+    elevenTag: "",
+    promptDesc: "Anak Gaul / Hype Jaksel-Tongkrongan: Ramah, santai, ekspresif, selalu pakai bahasa gaul kekinian (jujurly, valid banget bro, vibes-nya dapet, asli no debat)."
+  },
+  bijak: {
+    label: "🤪 Persona D — Si Absurd / Bapak-Bapak Santai",
+    canonical: "absurd",
+    defaultRole: "Si Absurd",
+    defaultEmotion: "friendly",
+    scoreBias: +0.4,
+    voiceTag: "[nada santai nyengir]",
+    elevenTag: "[giggles]",
+    promptDesc: "Si Absurd / Bapak-Bapak Logat Santai: Menanggapi jokes receh dengan logika aneh, teori ngawur, atau candaan santai khas bapak-bapak (5-9)."
+  }
+};
+
+export function normalizeJudgePersonaKey(raw = "receh") {
+  const k = String(raw || "receh").toLowerCase();
+  const info = AI_JUDGE_PERSONALITY_PRESETS[k];
+  if (!info) return "receh";
+  return info.canonical || k;
+}
+
+export function resolveEffectiveAiJudges(customAiJudges = []) {
+  const arr = Array.isArray(customAiJudges) ? customAiJudges : [];
+  const coreOrder = ["receh", "jutek", "gaul", "absurd"];
+  const usedDefaultPersonas = new Set();
+
+  return JUDGES_ROSTER.map((base, idx) => {
+    const ov = (arr[idx] && typeof arr[idx] === "object") ? arr[idx] : {};
+    const hostExplicit = Boolean(ov.personalityPreset && AI_JUDGE_PERSONALITY_PRESETS[ov.personalityPreset]);
+    let pKey = hostExplicit ? normalizeJudgePersonaKey(ov.personalityPreset) : normalizeJudgePersonaKey(base.archetype);
+
+    // Anti-duplicate guard: never let 2 non-overridden seats share the same persona!
+    if (!hostExplicit && usedDefaultPersonas.has(pKey)) {
+      pKey = coreOrder.find((k) => !usedDefaultPersonas.has(k)) || pKey;
+    }
+    usedDefaultPersonas.add(pKey);
+
+    const presetInfo = AI_JUDGE_PERSONALITY_PRESETS[pKey] || AI_JUDGE_PERSONALITY_PRESETS.receh;
+    const gender = (ov.gender === "female" || ov.gender === "male") ? ov.gender : base.gender;
+    const customPers = String(ov.customPersonality || "").trim();
+    const fullPersonality = customPers ? `${presetInfo.promptDesc} Catatan khusus: ${customPers}` : presetInfo.promptDesc;
+    const name = String(ov.name || base.name).trim() || base.name;
+    const roleTitle = String(ov.roleTitle || base.roleTitle).trim() || presetInfo.defaultRole;
+    const ap = (ov.appearance && typeof ov.appearance === "object") ? { ...ov.appearance } : {};
+    ap.isFemale = gender === "female";
+    ap.archetype = pKey;
+    if (gender === "female") ap.hasMustache = false;
+    if (!ap.defaultEmotion) ap.defaultEmotion = presetInfo.defaultEmotion || "friendly";
+
+    return {
+      ...base,
+      index: idx,
+      name,
+      shortName: name,
+      roleTitle,
+      gender,
+      avatarId: ov.avatarId || base.avatarId,
+      badgeColor: ov.badgeColor || base.badgeColor,
+      archetype: pKey,
+      personalityPreset: pKey,
+      defaultEmotion: ap.defaultEmotion,
+      customPersonality: customPers,
+      personality: fullPersonality,
+      defaultScoreBias: presetInfo.scoreBias,
+      appearance: ap
+    };
+  });
+}
+
+// 6 Selectable 3D Judge Character Avatars for Admin Live & Invited Web Guest Judges!
+export const JUDGE_CHARACTER_CATALOG = [
+  { id: "bang_budi",   label: "Bang Budi",    tag: "Batik • Kumis • Kacamata", emoji: "😄", color: "#f59e0b", archetype: "receh" },
+  { id: "bu_sinta",    label: "Bu Sinta",     tag: "Blazer • Bob • Cat-Eye",   emoji: "🧐", color: "#ef4444", archetype: "kritis" },
+  { id: "om_dika",     label: "Om Dika",      tag: "Jas Ungu • Rambut Spike",  emoji: "🤯", color: "#a855f7", archetype: "kocak" },
+  { id: "raka_street", label: "Raka Komika",  tag: "Jaket Teal • Kacamata",    emoji: "😎", color: "#06b6d4", archetype: "kocak" },
+  { id: "sari_glam",   label: "Sari Stand-Up",tag: "Blazer Rose • Ponytail",   emoji: "✨", color: "#ec4899", archetype: "receh" },
+  { id: "boss_sultan", label: "Boss Sultan",  tag: "Tuksedo Emas • Mahkota",   emoji: "👑", color: "#eab308", archetype: "kritis" }
+];
+
+// Full 3D Character Customizer Options (Shared by Host SPA, /host, & /juri!)
+const CUSTOMIZER_OUTFITS = [
+  { id: "amber",   label: "Batik Emas",   primary: "#d97706", secondary: "#fef3c7", accent: "#fbbf24" },
+  { id: "noir",    label: "Blazer Hitam", primary: "#1e1b2e", secondary: "#be123c", accent: "#f43f5e" },
+  { id: "purple",  label: "Jas Ungu",     primary: "#7e22ce", secondary: "#fef9c3", accent: "#facc15" },
+  { id: "teal",    label: "Jaket Cyan",   primary: "#0891b2", secondary: "#f0fdfa", accent: "#f59e0b" },
+  { id: "rose",    label: "Glam Rose",    primary: "#be185d", secondary: "#fff1f2", accent: "#fde047" },
+  { id: "sultan",  label: "Tuksedo VIP",  primary: "#1c1917", secondary: "#fef08a", accent: "#eab308" },
+  { id: "emerald", label: "Jas Emerald",  primary: "#059669", secondary: "#ecfdf5", accent: "#34d399" },
+  { id: "cobalt",  label: "Suit Biru",    primary: "#2563eb", secondary: "#eff6ff", accent: "#38bdf8" }
+];
+
+export const CUSTOMIZER_OPTIONS = {
+  outfits: CUSTOMIZER_OUTFITS,
+  outfitPalettes: CUSTOMIZER_OUTFITS,
+  hairStyles: [
+    { id: "quiff",    label: "Pompadour" },
+    { id: "curly",    label: "Keriting" },
+    { id: "spiky",    label: "Spike" },
+    { id: "bob",      label: "Bob Salon" },
+    { id: "ponytail", label: "Ponytail" }
+  ],
+  hairColors: [
+    { id: "#1c1917", hex: "#1c1917", label: "Hitam" },
+    { id: "#3b2314", hex: "#3b2314", label: "Coklat" },
+    { id: "#b45309", hex: "#b45309", label: "Pirang" },
+    { id: "#dc2626", hex: "#dc2626", label: "Merah" },
+    { id: "#7c3aed", hex: "#7c3aed", label: "Ungu" },
+    { id: "#0284c7", hex: "#0284c7", label: "Biru" },
+    { id: "#e2e8f0", hex: "#e2e8f0", label: "Silver" },
+    { id: "#ec4899", hex: "#ec4899", label: "Pink" }
+  ],
+  glassesStyles: [
+    { id: "none",  label: "Tanpa Kacamata" },
+    { id: "round", label: "Bulat" },
+    { id: "cat",   label: "Cat-Eye" },
+    { id: "cool",  label: "Sunglasses" }
+  ],
+  neckAccessories: [
+    { id: "none",   label: "Polos" },
+    { id: "bowtie", label: "Dasi Kupu" },
+    { id: "tie",    label: "Dasi Formal" }
+  ],
+  accessories: [
+    { id: "none",   label: "Polos",          glassesStyle: "none",  hasCrown: false, neckAccessory: "none" },
+    { id: "round",  label: "Kacamata Bulat", glassesStyle: "round", hasCrown: false, neckAccessory: "bowtie" },
+    { id: "cat",    label: "Kacamata Cat",   glassesStyle: "cat",   hasCrown: false, neckAccessory: "none" },
+    { id: "cool",   label: "Sunglasses",     glassesStyle: "cool",  hasCrown: false, neckAccessory: "tie" },
+    { id: "crown",  label: "Mahkota VIP",    glassesStyle: "none",  hasCrown: true,  neckAccessory: "bowtie" },
+    { id: "sultan", label: "Mahkota+Kaca",   glassesStyle: "round", hasCrown: true,  neckAccessory: "tie" }
+  ],
+  defaultEmotions: [
+    { id: "friendly", label: "😄 Ramah" },
+    { id: "laugh",    label: "🤣 Ceria" },
+    { id: "deadpan",  label: "🧐 Kritis" },
+    { id: "shocked",  label: "🤯 Heboh" },
+    { id: "confused", label: "🤔 Santuy" }
+  ]
+};
+
+// Mandatory Step-1 Expression Buttons (kept for optional quick reaction pad / backwards compatibility)
+export const JUDGE_EXPRESSION_BUTTONS = [
+  { id: "laugh_wild",       emoji: "🤣", icon: "🤣", label: "Ngakak" },
+  { id: "clap",             emoji: "👏", icon: "👏", label: "Tepuk Tangan" },
+  { id: "standing_ovation", emoji: "🤩", icon: "🤩", label: "Standing!" },
+  { id: "confused",         emoji: "🤔", icon: "🤔", label: "Bingung" },
+  { id: "facepalm",         emoji: "🤦", icon: "🤦", label: "Tepok Jidat" },
+  { id: "cross_arms",       emoji: "😐", icon: "😐", label: "Garing / X" }
+];
+
+// v7.1 Automatic Score -> Expressive Judge Animation Mapping (Zero Manual Expression Click!)
+export function mapScoreToJudgeExpression(score) {
+  const s = Math.max(1, Math.min(10, Math.round(Number(score) || 5)));
+  if (s <= 3) {
+    return {
+      tier: "garing",
+      reaction: s <= 2 ? "facepalm" : "cross_arms",
+      buzzer: s <= 2 ? "red" : null,
+      label: s <= 2 ? "🤦 Tepok Jidat / Garing!" : "😐 Cemberut / Garing"
+    };
+  }
+  if (s <= 6) {
+    return {
+      tier: "flat",
+      reaction: s === 6 ? "confused" : "shake_head",
+      buzzer: null,
+      label: "🤔 Datar / Bingung"
+    };
+  }
+  if (s <= 8) {
+    return {
+      tier: "good",
+      reaction: "smile_nod",
+      buzzer: null,
+      label: "😊 Senyum Lebar / Angguk Puas"
+    };
+  }
+  return {
+    tier: "epic",
+    reaction: s === 10 ? "standing_ovation" : "laugh_wild",
+    buzzer: "green",
+    label: s === 10 ? "🤩 Standing Ovation / Ngakak!" : "🤣 Ngakak / Heboh!"
+  };
+}
+
+// v7.1 Custom BGM & SFX Slot Registry (Shared by Server, Audio Engine, PC Menu & Host Mobile!)
+export const AUDIO_EVENT_SLOTS = [
+  { id: "bgm_menu",         category: "bgm", icon: "🏠", label: "BGM Main Menu" },
+  { id: "bgm_club",         category: "bgm", icon: "🎷", label: "BGM Panggung LIVE" },
+  { id: "laugh_crowd",      category: "sfx", icon: "😂", label: "Ketawa Penonton" },
+  { id: "cricket_garing",   category: "sfx", icon: "🦗", label: "Jangkrik / Garing" },
+  { id: "ba_dum_tss",       category: "sfx", icon: "🥁", label: "Ba-Dum-Tss (Rimshot)" },
+  { id: "applause",         category: "sfx", icon: "👏", label: "Tepuk Tangan" },
+  { id: "gift_alert",       category: "sfx", icon: "🎁", label: "Notifikasi Gift" },
+  { id: "golden_siren",     category: "sfx", icon: "🏆", label: "Golden Buzzer" },
+  { id: "sultan_overdrive", category: "sfx", icon: "💎", label: "Sultan Takeover" },
+  { id: "buzzer_red",       category: "sfx", icon: "🔴", label: "Buzzer Merah" },
+  { id: "tomato_splat",     category: "sfx", icon: "🍅", label: "Lempar Tomat" }
+];
+
+// Exact 9-Tier Cumulative Gift Coin Privilege System (+1 to 500++ Sultan God Tier Overdrive!)
+export const GIFT_COIN_TIERS = [
+  { min: 500, id: "sultan_god",   label: "500++ SULTAN OVERDRIVE", rankJump: 9999, autoTop1: true,  resetQueue: true,  forceGolden10: true,  spotlightAura: true,  stageTakeover: true,  godTier: true,  color: "#fde047", badge: "👑💎 SULTAN GOD TIER" },
+  { min: 400, id: "stage_king",   label: "400+ STAGE TAKEOVER",    rankJump: 9999, autoTop1: true,  resetQueue: true,  forceGolden10: true,  spotlightAura: true,  stageTakeover: true,  godTier: false, color: "#f59e0b", badge: "👑 STAGE TAKEOVER" },
+  { min: 200, id: "queue_nuke",   label: "200+ RESET ANTREAN 0",   rankJump: 9999, autoTop1: true,  resetQueue: true,  forceGolden10: true,  spotlightAura: true,  stageTakeover: false, godTier: false, color: "#ec4899", badge: "💥 RESET ANTREAN #1" },
+  { min: 100, id: "auto_golden",  label: "100+ AUTO GOLDEN 10/10", rankJump: 9999, autoTop1: true,  resetQueue: false, forceGolden10: true,  spotlightAura: true,  stageTakeover: false, godTier: false, color: "#fbbf24", badge: "🏆 AUTO GOLDEN 10" },
+  { min: 50,  id: "vip_aura",     label: "50+ VIP SPOTLIGHT AURA", rankJump: 9999, autoTop1: true,  resetQueue: false, forceGolden10: false, spotlightAura: true,  stageTakeover: false, godTier: false, color: "#a855f7", badge: "✨ VIP AURA #1" },
+  { min: 30,  id: "vip_top1",     label: "30+ AUTO PESERTA #1",    rankJump: 9999, autoTop1: true,  resetQueue: false, forceGolden10: false, spotlightAura: false, stageTakeover: false, godTier: false, color: "#38bdf8", badge: "👑 VIP #1" },
+  { min: 10,  id: "skip_20",      label: "10+ SKIP 20 ANTREAN",    rankJump: 20,   autoTop1: false, resetQueue: false, forceGolden10: false, spotlightAura: false, stageTakeover: false, godTier: false, color: "#22d3ee", badge: "⚡ BOOST +20" },
+  { min: 5,   id: "skip_5",       label: "5+ SALIP 5 POSISI",      rankJump: 5,    autoTop1: false, resetQueue: false, forceGolden10: false, spotlightAura: false, stageTakeover: false, godTier: false, color: "#34d399", badge: "🔥 SALIP +5" },
+  { min: 1,   id: "skip_1",       label: "1+ SALIP 1 POSISI",      rankJump: 1,    autoTop1: false, resetQueue: false, forceGolden10: false, spotlightAura: false, stageTakeover: false, godTier: false, color: "#fb923c", badge: "🪙 SALIP +1" }
+];
+
+export function resolveGiftCoinTier(totalCoins = 0) {
+  const c = Math.max(0, Math.floor(Number(totalCoins || 0)));
+  for (const t of GIFT_COIN_TIERS) {
+    if (c >= t.min) return t;
+  }
+  return null;
+}
+
+export const JUDGE_SHOW_PRESETS = [
+  {
+    id: "trio_komedi",
+    label: "Trio Komedi Klasik (Default)",
+    description: "Bang Budi (Receh), Bu Sinta (Kritis), Om Dika (Kocak)",
+    systemHint: "Bang Budi mudah ngakak dan suka plesetan bapak-bapak; Bu Sinta tegas, kritis, dan deadpan elegan; Om Dika super heboh, dramatis, dan tak terduga."
+  },
+  {
+    id: "bapak_bapak",
+    label: "Mode Bapak-Bapak Komplek",
+    description: "Semua juri ekstra demen plesetan & tebak-tebakan receh",
+    systemHint: "Ketiga juri sedang dalam mood ronda komplek santai — lebih apresiatif pada plesetan klasik tapi Bu Sinta tetap menyindir halus dengan lucu."
+  },
+  {
+    id: "roast_santai",
+    label: "Mode Komika Stand-Up (Kritis & Tajam)",
+    description: "Standar lebih tinggi, banyak momen krik-krik & buzzer merah lucu",
+    systemHint: "Ketiga juri menilai seperti panggung kompetisi stand-up comedy — joke klise langsung dapat komentar pedas lucu tapi tetap 100% sopan & aman TikTok LIVE."
+  },
+  {
+    id: "warkop_malam",
+    label: "Mode Tongkrongan Warkop",
+    description: "Santai, akrab, penuh candaan hangat ala kopi malam",
+    systemHint: "Gaya komentar santai, akrab, pakai bahasa tongkrongan Indonesia sehari-hari yang ramah dan mengundang tawa."
+  }
+];
+
+export const SIMULATOR_JOKE_SAMPLES = [
+  {
+    label: "🐟 Ikan yang bisa berhenti",
+    nickname: "Budi Santuy",
+    username: "budisantuy99",
+    gender: "male",
+    comment: "Ikan apa yang paling sering berhenti di lampu merah? Ikan... pause!"
+  },
+  {
+    label: "🐔 Ayam yang bikin kaget",
+    nickname: "Nadia Cute",
+    username: "nadiacute_",
+    gender: "female",
+    comment: "Kenapa ayam kalau berkokok matanya merem? Karena dia sudah hafal liriknya!"
+  },
+  {
+    label: "🚪 Pintu paling kuat",
+    nickname: "Raka Goks",
+    username: "rakagoks",
+    gender: "male",
+    comment: "Pintu apa yang didorong sepuluh orang nggak kebuka-buka? Pintu yang tulisannya TARIK!"
+  },
+  {
+    label: "☕ Kopi paling sedih",
+    nickname: "Sari Kopi",
+    username: "sarikopi24",
+    gender: "female",
+    comment: "Kopi apa yang paling menyakitkan? Kopi-lih dia daripada aku..."
+  },
+  {
+    label: "🦒 Jerapah masuk kulkas",
+    nickname: "Dimas Receh",
+    username: "dimasreceh",
+    gender: "male",
+    comment: "Hewan apa yang paling kaya sedunia? Ber-uang!"
+  },
+  {
+    label: "🎸 Garing Parah (Tes Krik-Krik)",
+    nickname: "Agus Polos",
+    username: "aguspolos",
+    gender: "male",
+    comment: "Kenapa meja punya empat kaki? Soalnya kalau punya sayap namanya burung..."
+  },
+  {
+    label: "🍅 Super Garing (Tes Buzzer)",
+    nickname: "Doni Random",
+    username: "donirandom",
+    gender: "male",
+    comment: "Batu apa yang nggak bisa ngomong? Ya batu biasa lah."
+  },
+  {
+    label: "🏆 Sate paling sopan",
+    nickname: "Rina Ketawa",
+    username: "rinaketawa",
+    gender: "female",
+    comment: "Sate apa yang selalu minta maaf duluan? Sate-lah sekian lama aku salah!"
+  }
+];
+
+export const SIMULATOR_AVATAR_PRESETS = [
+  { label: "Preset 1 (Komedian Neon)", url: "" },
+  { label: "Preset 2 (DiceBear Adventurer)", url: "https://api.dicebear.com/9.x/adventurer/png?seed=BudiKomedi&size=256" },
+  { label: "Preset 3 (DiceBear Lorelei)", url: "https://api.dicebear.com/9.x/lorelei/png?seed=NadiaStandup&size=256" },
+  { label: "Preset 4 (DiceBear Fun Emoji)", url: "https://api.dicebear.com/9.x/fun-emoji/png?seed=RakaReceh&size=256" }
+];
+
+export const VERDICT_META = {
+  golden_receh: {
+    id: "golden_receh",
+    title: "GOLDEN RECEH!",
+    subtitle: "NGAKAK PARAH — RAJA KOMEDI!",
+    color: "#fbbf24",
+    badgeBg: "linear-gradient(135deg, #f59e0b, #fde047)",
+    broll: "golden_trophy"
+  },
+  receh_boleh: {
+    id: "receh_boleh",
+    title: "RECEH TAPI BOLEH!",
+    subtitle: "LUMAN NGAKAK, MASUK AKAL!",
+    color: "#34d399",
+    badgeBg: "linear-gradient(135deg, #059669, #34d399)",
+    broll: "none"
+  },
+  garing: {
+    id: "garing",
+    title: "KRIK... KRIK... GARING!",
+    subtitle: "JANGKRIK IKUT BINGUNG!",
+    color: "#38bdf8",
+    badgeBg: "linear-gradient(135deg, #0284c7, #38bdf8)",
+    broll: "desert_garing"
+  },
+  roast_bubar: {
+    id: "roast_bubar",
+    title: "BUZZER MERAH! BUBAR!",
+    subtitle: "TERLALU GARING — KENA ROAST!",
+    color: "#fb7185",
+    badgeBg: "linear-gradient(135deg, #dc2626, #fb7185)",
+    broll: "tomato_arena"
+  }
+};
+
+export function splitJokeSetupPunchline(rawText = "") {
+  const clean = String(rawText || "").replace(/\s+/g, " ").trim();
+  if (!clean) return { setup: "...", punchline: "" };
+
+  // 1) Explicit question mark split (classic Indonesian tebak-tebakan!)
+  const qIdx = clean.indexOf("?");
+  if (qIdx >= 4 && qIdx < clean.length - 3) {
+    const setup = clean.slice(0, qIdx + 1).trim();
+    const punchline = clean.slice(qIdx + 1).replace(/^[\s\-–—:.,!]+/, "").trim();
+    if (punchline.length >= 2) return { setup, punchline };
+  }
+
+  // 2) Explicit separator: " / ", " — ", " - ", "...", " jawab: ", " jawabannya "
+  const sepMatch = clean.match(/^(.{6,}?)(?:\s*(?:\/|—|–|\.\.\.|jawab(?:annya)?\s*[:\-]?)\s*)(.{3,})$/i);
+  if (sepMatch) {
+    return { setup: sepMatch[1].trim(), punchline: sepMatch[2].trim() };
+  }
+
+  // 3) Sentence boundary split (period or exclamation)
+  const sentMatch = clean.match(/^(.{8,}?[.!])\s+(.{3,})$/);
+  if (sentMatch) {
+    return { setup: sentMatch[1].trim(), punchline: sentMatch[2].trim() };
+  }
+
+  // 4) Comma split if reasonably balanced
+  const commaIdx = clean.lastIndexOf(",");
+  if (commaIdx >= 8 && commaIdx <= clean.length - 5) {
+    return {
+      setup: clean.slice(0, commaIdx + 1).trim(),
+      punchline: clean.slice(commaIdx + 1).trim()
+    };
+  }
+
+  // 5) Word midpoint fallback for long single-clause jokes
+  const words = clean.split(" ");
+  if (words.length >= 6) {
+    const mid = Math.ceil(words.length * 0.6);
+    return {
+      setup: words.slice(0, mid).join(" "),
+      punchline: words.slice(mid).join(" ")
+    };
+  }
+
+  return { setup: clean, punchline: "" };
+}

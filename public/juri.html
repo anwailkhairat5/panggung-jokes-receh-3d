@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Juri Tamu LIVE — Panggung Jokes Receh 3D</title>
+  <link rel="icon" href="/app-icon.png" />
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/vendor/three/build/three.module.js",
+      "three/addons/": "/vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    :root {
+      --bg: #07040e;
+      --panel: #140e24;
+      --panel-2: #1f1638;
+      --border: rgba(251, 191, 36, 0.28);
+      --text: #f8f4ff;
+      --muted: #b6abcf;
+      --gold: #fbbf24;
+      --cyan: #38bdf8;
+      --green: #34d399;
+      --red: #f43f5e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #07040e;
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+    }
+    .hidden { display: none !important; }
+
+    /* ========================================================================
+       STEP 1: DIRECT 360° CHARACTER CUSTOMIZER JOIN SCREEN (BYPASSES MAIN MENU!)
+       ======================================================================== */
+    .join-screen {
+      width: 100%;
+      height: 100dvh;
+      overflow-y: auto;
+      background: radial-gradient(circle at top, #21123d 0%, #07040e 72%);
+      padding: 12px 12px 28px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .join-inner { width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 10px; }
+    .join-head {
+      background: rgba(18, 12, 34, 0.94);
+      border: 1.5px solid rgba(251, 191, 36, 0.45);
+      border-radius: 15px;
+      padding: 10px 13px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .join-brand { display: flex; align-items: center; gap: 9px; }
+    .join-brand img { width: 32px; height: 32px; border-radius: 9px; }
+    .join-title { font-size: 15px; font-weight: 900; color: #fef08a; }
+    .join-sub { font-size: 11px; color: var(--cyan); font-weight: 700; }
+    .chip {
+      font-size: 11px; font-weight: 800; padding: 5px 10px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.45); color: #7dd3fc;
+      white-space: nowrap;
+    }
+    .chip.live { background: rgba(16, 185, 129, 0.22); border-color: #34d399; color: #6ee7b7; }
+    .chip.err { background: rgba(244, 63, 94, 0.22); border-color: #fb7185; color: #fda4af; }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card h2 { font-size: 14px; font-weight: 900; color: #fef3c7; display: flex; justify-content: space-between; align-items: center; }
+
+    .cust-360-wrap {
+      position: relative;
+      width: 100%;
+      height: 225px;
+      border-radius: 14px;
+      background: radial-gradient(circle at 50% 35%, #2b184e, #0a0616 80%);
+      border: 1.5px solid rgba(251, 191, 36, 0.38);
+      overflow: hidden;
+    }
+    .cust-360-wrap canvas { width: 100%; height: 100%; display: block; }
+    .drag-hint-pill {
+      position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.68); padding: 4px 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 800; color: #fde68a; pointer-events: none; white-space: nowrap;
+    }
+
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-weight: 800; color: var(--muted); }
+    input[type="text"] {
+      width: 100%; min-width: 0; background: #090612; border: 1.5px solid rgba(255, 255, 255, 0.16);
+      border-radius: 10px; padding: 10px 12px; color: #fff; font-size: 14px; font-weight: 800; outline: none;
+    }
+    input[type="text"]:focus { border-color: var(--gold); }
+
+    .sec-lbl { font-size: 11px; font-weight: 900; color: #7dd3fc; text-transform: uppercase; letter-spacing: 0.04em; }
+    .avatar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .av-card {
+      background: #0a0715; border: 1.5px solid rgba(255, 255, 255, 0.14); border-radius: 10px;
+      padding: 8px 4px; text-align: center; cursor: pointer; color: #fff;
+    }
+    .av-card.selected { border-color: var(--gold); background: rgba(251, 191, 36, 0.22); }
+    .av-em { font-size: 20px; }
+    .av-nm { font-size: 11px; font-weight: 900; color: #fef08a; margin-top: 2px; }
+
+    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .opt-pill {
+      padding: 6px 10px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.15);
+      background: #0d081c; color: #e2d9f3; font-size: 11.5px; font-weight: 800; cursor: pointer;
+    }
+    .opt-pill.active { border-color: #fde047; background: rgba(251, 191, 36, 0.22); color: #fef08a; }
+    .swatch-row { display: flex; flex-wrap: wrap; gap: 7px; }
+    .swatch-dot {
+      width: 28px; height: 28px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.24); cursor: pointer;
+    }
+    .swatch-dot.active { border-color: #fef08a; transform: scale(1.15); box-shadow: 0 0 10px rgba(254, 240, 138, 0.8); }
+    .chk-crown { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 12px; font-weight: 800; color: #fde68a; cursor: pointer; }
+
+    .btn-join {
+      width: 100%; padding: 13px; border-radius: 13px; border: none;
+      background: linear-gradient(135deg, #d97706, #fbbf24); color: #160c02;
+      font-size: 15.5px; font-weight: 900; cursor: pointer;
+    }
+    .err-box {
+      background: rgba(220, 38, 38, 0.26); border: 1.5px solid #f87171; color: #fecaca;
+      border-radius: 14px; padding: 13px; font-size: 13px; font-weight: 800; text-align: center;
+    }
+
+    /* ========================================================================
+       STEP 2: FULLSCREEN NATIVE LOCAL HD 3D PREVIEW + STRICT 3-STAGE DRAWER!
+       ======================================================================== */
+    .live-stage-shell { position: relative; width: 100vw; height: 100dvh; overflow: hidden; background: #05030a; }
+    .preview-viewport {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at center, #180d2c 0%, #05030a 75%);
+    }
+    .stage-box-916 {
+      position: relative; width: 100vw; height: 100dvh; background: #07040e; overflow: hidden;
+    }
+    #scene-canvas { display: block; width: 100%; height: 100%; }
+
+    .float-top {
+      position: absolute; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px;
+      z-index: 20; display: flex; justify-content: space-between; align-items: center; gap: 6px; pointer-events: none;
+    }
+    .float-top > * { pointer-events: auto; }
+    .pill-status {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(8, 5, 16, 0.9);
+      border: 1px solid rgba(251, 191, 36, 0.45); border-radius: 999px;
+      padding: 6px 11px; font-size: 11.5px; font-weight: 900; color: #fef08a;
+    }
+    .top-right-btns { display: flex; gap: 6px; align-items: center; }
+    .mic-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border-radius: 999px;
+      border: 1.5px solid rgba(244, 63, 94, 0.7); background: rgba(159, 18, 57, 0.86);
+      color: #fff; font-size: 12px; font-weight: 900; cursor: pointer; white-space: nowrap;
+    }
+    .mic-pill.on { border-color: #6ee7b7; background: rgba(5, 150, 105, 0.94); color: #022c22; }
+    .mic-vu-bars {
+      display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; padding: 0 2px;
+    }
+    .mic-vu-bars i {
+      display: block; width: 3px; height: 3px; border-radius: 2px;
+      background: rgba(255, 255, 255, 0.35); transition: height 0.05s linear, background 0.08s linear;
+    }
+    .mic-pill.on .mic-vu-bars i { background: #022c22; }
+    .mic-retry-btn {
+      padding: 5px 11px; border-radius: 8px; border: 1px solid #fef08a;
+      background: #fbbf24; color: #160c02; font-size: 11.5px; font-weight: 900; cursor: pointer; white-space: nowrap;
+    }
+    .icon-pill {
+      padding: 7px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(10, 7, 20, 0.82); color: #fef08a; font-size: 12px; font-weight: 900; cursor: pointer;
+    }
+    .icon-pill.danger { color: #fca5a5; }
+
+    /* STAGE 3: SEQUENTIAL TALKING TURN BANNER */
+    .talk-turn-banner {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 72px;
+      z-index: 26;
+      background: linear-gradient(135deg, rgba(6, 78, 59, 0.96), rgba(15, 23, 42, 0.96));
+      border: 2px solid #34d399;
+      border-radius: 16px;
+      padding: 12px 14px;
+      box-shadow: 0 12px 34px rgba(16, 185, 129, 0.45);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      text-align: center;
+    }
+    .talk-turn-banner h3 { font-size: 15px; font-weight: 900; color: #a7f3d0; }
+    .talk-turn-banner p { font-size: 12px; color: #e2e8f0; }
+    .btn-talk-done {
+      width: 100%; padding: 13px; border-radius: 12px; border: none;
+      background: linear-gradient(135deg, #10b981, #34d399); color: #022c22;
+      font-size: 15px; font-weight: 900; cursor: pointer;
+    }
+
+    .live-joke-float {
+      position: absolute; left: 12px; right: 12px; bottom: 72px; z-index: 16;
+      background: rgba(5, 3, 12, 0.92);
+      border: 1.5px solid rgba(56, 189, 248, 0.7); border-radius: 14px; padding: 9px 12px; pointer-events: none;
+    }
+    .lj-who { font-size: 11px; font-weight: 900; color: #7dd3fc; }
+    .lj-setup { font-size: 14px; font-weight: 800; color: #fff; margin-top: 2px; line-height: 1.3; }
+    .lj-punch { font-size: 14.5px; font-weight: 900; color: #fde047; margin-top: 3px; line-height: 1.28; }
+
+    .vote-toast {
+      position: absolute; top: 62px; left: 50%; transform: translateX(-50%); z-index: 50;
+      background: linear-gradient(135deg, #059669, #10b981); color: #022c22;
+      font-size: 13px; font-weight: 900; padding: 9px 18px; border-radius: 999px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); white-space: nowrap;
+    }
+
+    .peek-handle-btn {
+      position: absolute; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+      z-index: 25; min-width: 250px; padding: 11px 20px; border-radius: 999px;
+      border: 1.5px solid rgba(251, 191, 36, 0.55); background: rgba(16, 10, 30, 0.92);
+      color: #fef08a; font-size: 13px; font-weight: 900; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65); touch-action: none;
+    }
+    .peek-handle-btn.judging-glow {
+      background: linear-gradient(135deg, #d97706, #fbbf24); color: #160c02; border-color: #fff;
+      animation: pulseGlow 1.3s ease-in-out infinite;
+    }
+    @keyframes pulseGlow { 0%, 100% { box-shadow: 0 0 16px rgba(251, 191, 36, 0.6); } 50% { box-shadow: 0 0 30px rgba(251, 191, 36, 0.98); } }
+
+    .sheet-backdrop {
+      position: absolute; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.44);
+      opacity: 0; pointer-events: none; transition: opacity 0.24s ease;
+    }
+    .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .bottom-sheet {
+      position: absolute; left: 0; right: 0; bottom: 0; z-index: 35; max-height: 80dvh;
+      background: rgba(17, 11, 32, 0.98);
+      border-top: 2px solid rgba(251, 191, 36, 0.65); border-radius: 22px 22px 0 0;
+      box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.78);
+      transform: translateY(105%); transition: transform 0.30s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex; flex-direction: column; padding-bottom: max(14px, env(safe-area-inset-bottom));
+    }
+    .bottom-sheet.open { transform: translateY(0); }
+
+    .sheet-drag-zone {
+      padding: 10px 16px 8px; display: flex; flex-direction: column; align-items: center; gap: 5px;
+      cursor: grab; touch-action: none; user-select: none;
+    }
+    .drag-pill { width: 46px; height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.32); }
+    .sheet-head-row { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .sheet-title { font-size: 13.5px; font-weight: 900; color: #fef08a; }
+    .countdown-pill {
+      background: #dc2626; color: #fff; font-family: ui-monospace, Consolas, monospace;
+      font-size: 12px; font-weight: 900; padding: 3px 10px; border-radius: 999px;
+    }
+
+    .sheet-body { overflow-y: auto; padding: 4px 14px 12px; display: flex; flex-direction: column; gap: 10px; }
+
+    .expr-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .expr-btn {
+      padding: 13px 8px; border-radius: 13px; border: 1.5px solid rgba(255, 255, 255, 0.16);
+      background: #1a1230; color: #fff; font-size: 13.5px; font-weight: 900; cursor: pointer;
+    }
+    .expr-btn.active { border-color: #fde047; background: rgba(251, 191, 36, 0.25); color: #fef08a; }
+
+    .score-pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
+    .score-pad.forced-gold { grid-template-columns: 1fr; }
+    .sc-btn {
+      padding: 12px 0; border-radius: 11px; border: 1.5px solid rgba(251, 191, 36, 0.4);
+      background: #0a0715; color: #fef08a; font-size: 16px; font-weight: 900; cursor: pointer;
+    }
+    .sc-btn.picked { background: var(--gold); color: #160c02; border-color: #fff; }
+    .sc-btn.gold-forced {
+      background: linear-gradient(135deg, #d97706, #fbbf24, #fef08a); color: #160c02;
+      border: 2px solid #fffbeb; padding: 16px; font-size: 17px;
+      box-shadow: 0 0 28px rgba(251, 191, 36, 0.9);
+    }
+
+    .wait-card {
+      background: rgba(56, 189, 248, 0.14); border: 1.5px solid rgba(56, 189, 248, 0.5);
+      border-radius: 14px; padding: 16px; text-align: center; font-size: 13.5px; font-weight: 900; color: #bae6fd;
+    }
+
+    .mic-err-float {
+      position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 45;
+      width: auto; max-width: calc(100vw - 24px);
+      background: rgba(185, 28, 28, 0.96); color: #fff; border: 1px solid #fca5a5; border-radius: 12px;
+      padding: 8px 12px; font-size: 11.5px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+    }
+    .https-upgrade-bar {
+      background: linear-gradient(135deg, rgba(6, 95, 70, 0.96), rgba(15, 23, 42, 0.96));
+      border: 1.5px solid #34d399; color: #ecfdf5; border-radius: 13px;
+      padding: 10px 12px; font-size: 12px; font-weight: 800;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .https-upgrade-bar.floating {
+      position: absolute; top: 52px; left: 50%; transform: translateX(-50%); z-index: 46;
+      width: auto; max-width: calc(100vw - 24px); border-radius: 999px;
+      padding: 5px 8px 5px 13px; font-size: 11px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    }
+    .btn-go-https {
+      padding: 7px 12px; border-radius: 9px; border: none;
+      background: linear-gradient(135deg, #10b981, #34d399); color: #022c22;
+      font-size: 12px; font-weight: 900; cursor: pointer; text-decoration: none; white-space: nowrap;
+    }
+
+    /* Local Per-Device Graphics Settings Modal (Guest Judge ONLY controls own device!) */
+    .gfx-modal-backdrop {
+      position: fixed; inset: 0; z-index: 65; background: rgba(5, 3, 12, 0.72);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .gfx-modal-card {
+      width: 100%; max-width: 390px; background: #140e24;
+      border: 1.5px solid rgba(251, 191, 36, 0.55); border-radius: 18px;
+      padding: 15px; display: flex; flex-direction: column; gap: 11px;
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.85);
+    }
+    .gfx-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .gfx-head h3 { font-size: 14.5px; font-weight: 900; color: #fef08a; }
+    .gfx-close {
+      padding: 5px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.2);
+      background: #1f1638; color: #fff; font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    .gfx-preset-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
+    .gfx-preset-btn {
+      padding: 10px 8px; border-radius: 11px; border: 1.5px solid rgba(255,255,255,0.16);
+      background: #0b0716; color: #e2d9f3; cursor: pointer; text-align: left;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .gfx-preset-btn strong { font-size: 12.5px; font-weight: 900; }
+    .gfx-preset-btn span { font-size: 10px; color: var(--muted); font-weight: 700; }
+    .gfx-preset-btn.active {
+      border-color: #fde047; background: rgba(251, 191, 36, 0.22); color: #fef08a;
+    }
+    .gfx-preset-btn.active span { color: #fde68a; }
+    .gfx-toggle-list { display: flex; flex-direction: column; gap: 7px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.1); }
+    .gfx-toggle-row {
+      display: flex; flex-direction: row; align-items: center; justify-content: space-between;
+      padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,0.04);
+      font-size: 12px; font-weight: 800; color: #f3ecff; cursor: pointer;
+    }
+    .gfx-toggle-row input { width: 17px; height: 17px; accent-color: var(--gold); cursor: pointer; }
+    .gfx-note { font-size: 10.5px; color: #7dd3fc; text-align: center; line-height: 1.35; }
+  </style>
+</head>
+<body>
+  <!-- STEP 1: DIRECT 360° CHARACTER CUSTOMIZER JOIN SCREEN (BYPASSES MAIN MENU!) -->
+  <div id="juri-join-screen" class="join-screen">
+    <div class="join-inner">
+      <header class="join-head">
+        <div class="join-brand">
+          <img src="/app-icon.png" alt="" />
+          <div>
+            <div class="join-title">🎤 JURI TAMU LIVE</div>
+            <div id="juri-room-lbl" class="join-sub">Menghubungkan...</div>
+          </div>
+        </div>
+        <span id="juri-conn-chip" class="chip">Menghubungkan</span>
+      </header>
+
+      <div id="juri-https-join-banner" class="https-upgrade-bar hidden">
+        <span id="juri-https-join-msg">🔒 Koneksi HTTP memblokir Mic. Pindah ke Link HTTPS Aman agar bisa Voice!</span>
+        <a id="juri-https-join-btn" class="btn-go-https" href="#">🔒 Buka HTTPS (Aktifkan Mic)</a>
+      </div>
+
+      <div id="juri-fatal" class="err-box hidden"></div>
+
+      <section id="juri-join-card" class="card">
+        <h2>
+          <span id="juri-cust-heading">🎨 Kustom Karakter 3D Kamu</span>
+          <span id="juri-slots-lbl" style="color:var(--cyan);font-size:12px;">0/3 Juri</span>
+        </h2>
+
+        <div class="cust-360-wrap">
+          <canvas id="juri-customizer-canvas"></canvas>
+          <div class="drag-hint-pill">👆 Geser Karakter untuk Putar 360°</div>
+        </div>
+
+        <label>Nama Kamu (Tampil di Meja Juri 3D)
+          <input id="juri-name-inp" type="text" maxlength="18" placeholder="Tulis nama kamu..." value="JURI TAMU" />
+        </label>
+
+        <div class="sec-lbl">1. Karakter Dasar</div>
+        <div id="juri-avatar-grid" class="avatar-grid"></div>
+
+        <div class="sec-lbl">2. Warna Kostum</div>
+        <div id="juri-outfit-row" class="swatch-row"></div>
+
+        <div class="sec-lbl">3. Gaya &amp; Warna Rambut</div>
+        <div id="juri-hair-row" class="pill-row"></div>
+        <div id="juri-hair-color-row" class="swatch-row"></div>
+
+        <div class="sec-lbl">4. Kacamata &amp; Aksesoris</div>
+        <div id="juri-glasses-row" class="pill-row"></div>
+        <div id="juri-neck-row" class="pill-row"></div>
+        <label class="chk-crown"><input id="juri-crown-chk" type="checkbox" /> 👑 Pakai Mahkota Sultan</label>
+
+        <div class="sec-lbl">5. Ekspresi Default</div>
+        <div id="juri-emo-row" class="pill-row"></div>
+
+        <label class="chk-crown" style="color:#6ee7b7;background:rgba(16,185,129,0.12);padding:8px 10px;border-radius:10px;border:1px solid rgba(52,211,153,0.35);">
+          <input id="juri-automic-chk" type="checkbox" checked />
+          <span>🎙️ Langsung Aktifkan Mic saat Masuk (1-Klik • Mix-Minus)</span>
+        </label>
+
+        <button id="btn-juri-join" class="btn-join">🚀 Masuk ke Kursi Juri!</button>
+        <button id="btn-juri-cancel-edit" class="opt-pill hidden" style="padding:11px;text-align:center;">← Kembali ke Layar Panggung</button>
+      </section>
+    </div>
+  </div>
+
+  <!-- STEP 2: FULLSCREEN NATIVE LOCAL HD 3D PREVIEW + STRICT 2-STEP SLIDE-UP DRAWER -->
+  <div id="juri-live-screen" class="live-stage-shell hidden">
+    <div class="preview-viewport">
+      <div class="stage-box-916">
+        <canvas id="scene-canvas"></canvas>
+      </div>
+    </div>
+
+    <div class="float-top">
+      <div class="pill-status">
+        <span id="juri-live-badge">🟢 HD 3D</span>
+        <span>•</span>
+        <span id="juri-seat-badge">Juri #1</span>
+      </div>
+      <div class="top-right-btns">
+        <button id="btn-juri-gfx" class="icon-pill" title="Pengaturan Grafik Lokal">⚙️</button>
+        <button id="btn-juri-game-audio" class="icon-pill" title="Suara Game (TTS/SFX/BGM)">🔊</button>
+        <button id="btn-juri-edit-char" class="icon-pill" title="Edit Karakter & Nama">🎨</button>
+        <button id="btn-juri-mic" class="mic-pill">
+          <span id="juri-mic-lbl">🎙️ Aktifkan Mic</span>
+          <span id="juri-mic-vu" class="mic-vu-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button id="btn-juri-leave" class="icon-pill danger" title="Turun dari kursi juri">🚪</button>
+      </div>
+    </div>
+
+    <div id="juri-https-live-banner" class="https-upgrade-bar floating hidden">
+      <span id="juri-https-live-msg">🔒 Mic diblokir di HTTP (Not Secure). Pindah ke HTTPS agar Voice aktif!</span>
+      <a id="juri-https-live-btn" class="btn-go-https" href="#">🔒 Buka HTTPS</a>
+    </div>
+    <div id="juri-mic-err" class="mic-err-float hidden">
+      <span id="juri-mic-err-text"></span>
+      <button id="btn-juri-mic-retry" type="button" class="mic-retry-btn">🔄 Coba Lagi</button>
+    </div>
+    <div id="juri-vote-toast" class="vote-toast hidden">✅ Penilaian Terkirim!</div>
+
+    <!-- Compact Floating Contestant Joke Overlay -->
+    <div id="juri-joke-float" class="live-joke-float hidden">
+      <div id="juri-c-who" class="lj-who"></div>
+      <div id="juri-c-setup" class="lj-setup"></div>
+      <div id="juri-c-punch" class="lj-punch hidden"></div>
+    </div>
+
+    <!-- STAGE 3: SEQUENTIAL JUDGE TALKING TURN BANNER -->
+    <div id="juri-talk-banner" class="talk-turn-banner hidden">
+      <h3>🎙️ GILIRAN KAMU BERKOMENTAR! <span id="juri-talk-timer" class="countdown-pill hidden" style="margin-left:6px;">12s</span></h3>
+      <p id="juri-talk-desc">Kamera panggung sedang menyorot kamu! Nyalakan mic untuk komentar, lalu tekan Selesai.</p>
+      <button id="btn-juri-talk-done" class="btn-talk-done">✅ SELESAI BERKOMENTAR</button>
+    </div>
+
+    <!-- Bottom Floating Slide-Up Pill Handle -->
+    <button id="btn-juri-peek" class="peek-handle-btn">
+      <span id="juri-peek-text">▲ Geser / Ketuk untuk Menilai</span>
+    </button>
+
+    <!-- Slide Up / Slide Down Strict 2-Step Judging Drawer -->
+    <div id="juri-sheet-backdrop" class="sheet-backdrop"></div>
+    <section id="juri-sheet" class="bottom-sheet">
+      <div id="juri-sheet-handle" class="sheet-drag-zone">
+        <div class="drag-pill"></div>
+        <div class="sheet-head-row">
+          <span id="juri-sheet-title" class="sheet-title">⚖️ Panel Penilaian Juri</span>
+          <span id="juri-countdown-pill" class="countdown-pill hidden">20s</span>
+        </div>
+      </div>
+
+      <div class="sheet-body">
+        <div id="juri-standby-note" style="font-size:12px;color:var(--muted);text-align:center;padding:6px 0;">
+          Menunggu peserta selesai tampil — panel nilai <strong>1–10</strong> akan otomatis muncul!
+        </div>
+
+        <!-- v7.1 DIRECT AUTO-POPUP 1-10 SCORE PAD (Ekspresi Karakter Juri Otomatis dari Nilai!) -->
+        <div id="juri-score-box" class="hidden">
+          <div id="juri-score-lbl" class="sec-lbl" style="margin-bottom:4px;">⭐ PILIH SKOR NILAI (1 – 10) • EKSPRESI OTOMATIS:</div>
+          <div id="juri-score-legend" style="font-size:10.5px;color:var(--muted);margin-bottom:8px;">
+            1–3 Garing/Tepok Jidat • 4–6 Datar/Bingung • 7–8 Senyum Puas • 9–10 Ngakak Heboh
+          </div>
+          <div id="juri-score-pad" class="score-pad"></div>
+        </div>
+
+        <!-- AFTER VOTING: WAITING FOR OTHER JUDGES -->
+        <div id="juri-wait-box" class="wait-card hidden">
+          ✅ Penilaian kamu terkirim!<br />⏳ Menunggu juri lain selesai menilai...
+        </div>
+      </div>
+    </section>
+
+    <!-- Local Per-Device Graphics Settings Modal (Strictly Local — No Admin Access!) -->
+    <div id="juri-gfx-modal" class="gfx-modal-backdrop hidden">
+      <div class="gfx-modal-card">
+        <div class="gfx-head">
+          <h3>⚙️ Pengaturan Grafik Lokal <span id="juri-gfx-badge" style="color:var(--cyan);font-size:11px;margin-left:4px;">Ultra HD</span></h3>
+          <button id="btn-juri-gfx-close" class="gfx-close">✕</button>
+        </div>
+        <div id="juri-gfx-preset-row" class="gfx-preset-grid">
+          <button type="button" class="gfx-preset-btn active" data-lgfx="ultra">
+            <strong>💎 Ultra / Desktop HD</strong>
+            <span>Default • 100% Identik Desktop</span>
+          </button>
+          <button type="button" class="gfx-preset-btn" data-lgfx="high">
+            <strong>✨ High</strong>
+            <span>Tajam • Bayangan Standar</span>
+          </button>
+          <button type="button" class="gfx-preset-btn" data-lgfx="medium">
+            <strong>⚡ Medium</strong>
+            <span>Seimbang untuk HP Menengah</span>
+          </button>
+          <button type="button" class="gfx-preset-btn" data-lgfx="low">
+            <strong>🚀 Low (60 FPS)</strong>
+            <span>Ringan • Anti Panas &amp; Lag</span>
+          </button>
+        </div>
+        <div class="gfx-toggle-list">
+          <label class="gfx-toggle-row"><span>🌑 Bayangan (Soft Shadows)</span><input id="chk-juri-shadows" type="checkbox" checked /></label>
+          <label class="gfx-toggle-row"><span>✨ Bloom &amp; Efek Cahaya</span><input id="chk-juri-bloom" type="checkbox" checked /></label>
+          <label class="gfx-toggle-row"><span>📷 Depth of Field (Blur Latar)</span><input id="chk-juri-dof" type="checkbox" checked /></label>
+          <label class="gfx-toggle-row"><span>🪞 Refleksi Lantai Panggung</span><input id="chk-juri-refl" type="checkbox" checked /></label>
+          <label class="gfx-toggle-row"><span>🎥 Motion Blur Kamera</span><input id="chk-juri-mblur" type="checkbox" checked /></label>
+        </div>
+        <div class="gfx-note">Disimpan otomatis di perangkat ini saja — tidak mengubah tampilan Desktop Host atau juri lain.</div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/juriClient.js?v=20261230v823"></script>
+</body>
+</html>

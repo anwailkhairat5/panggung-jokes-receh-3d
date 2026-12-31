@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Panel Juri Tamu — Panggung Jokes Receh 3D</title>
+  <style>
+    :root {
+      --bg: #080510;
+      --panel: #140e24;
+      --panel-2: #1e1536;
+      --border: rgba(251, 191, 36, 0.24);
+      --text: #f8f4ff;
+      --muted: #b8aed0;
+      --gold: #fbbf24;
+      --cyan: #38bdf8;
+      --green: #34d399;
+      --red: #f43f5e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #1f123a 0%, #080510 68%);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      padding: 14px 14px 36px;
+    }
+    .wrap { max-width: 540px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .hidden { display: none !important; }
+
+    .hero-head {
+      background: linear-gradient(135deg, rgba(24, 15, 45, 0.94), rgba(14, 9, 28, 0.94));
+      border: 1.5px solid rgba(251, 191, 36, 0.45);
+      border-radius: 18px;
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .hero-title { font-size: 18px; font-weight: 900; color: #fef08a; }
+    .hero-sub { font-size: 12px; color: var(--cyan); font-weight: 700; margin-top: 2px; }
+    .status-chip {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #7dd3fc;
+      white-space: nowrap;
+    }
+    .status-chip.live { background: rgba(16, 185, 129, 0.2); border-color: #34d399; color: #6ee7b7; }
+    .status-chip.err { background: rgba(244, 63, 94, 0.2); border-color: #fb7185; color: #fda4af; }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+    }
+    .card h2 { font-size: 14px; font-weight: 900; color: #fef3c7; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
+
+    .form-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-bottom: 10px; }
+    label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 700; color: var(--muted); min-width: 0; }
+    input[type="text"] {
+      width: 100%;
+      min-width: 0;
+      background: #0a0714;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      outline: none;
+    }
+    input[type="text"]:focus { border-color: var(--gold); }
+
+    /* 6-Character Avatar Selector Grid */
+    .avatar-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .avatar-card {
+      background: #0d091a;
+      border: 2px solid rgba(255, 255, 255, 0.12);
+      border-radius: 13px;
+      padding: 10px 6px;
+      text-align: center;
+      cursor: pointer;
+      color: #fff;
+      transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+    }
+    .avatar-card:active { transform: scale(0.96); }
+    .avatar-card.selected {
+      border-color: var(--gold);
+      background: linear-gradient(180deg, rgba(251, 191, 36, 0.22), rgba(24, 15, 45, 0.96));
+      box-shadow: 0 0 18px rgba(251, 191, 36, 0.28);
+    }
+    .avatar-emoji { font-size: 26px; line-height: 1.1; }
+    .avatar-name { font-size: 12px; font-weight: 900; margin-top: 4px; color: #fef9c3; }
+    .avatar-tag { font-size: 9.5px; color: var(--muted); margin-top: 2px; line-height: 1.2; }
+
+    .btn-primary {
+      width: 100%;
+      padding: 13px 16px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #d97706, #fbbf24);
+      color: #160c02;
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+    .btn-primary:active { transform: scale(0.98); }
+
+    /* Live Contestant Joke Monitor */
+    .joke-monitor {
+      background: rgba(5, 3, 14, 0.92);
+      border: 1.5px solid rgba(56, 189, 248, 0.45);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .jm-who { font-size: 12px; font-weight: 800; color: #7dd3fc; margin-bottom: 5px; }
+    .jm-setup { font-size: 16px; font-weight: 800; color: #fff; line-height: 1.35; }
+    .jm-punch { font-size: 17px; font-weight: 900; color: #fde047; margin-top: 6px; line-height: 1.32; }
+
+    /* Big Mic Control & Lip-Sync VU */
+    .mic-row { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+    .btn-mic-big {
+      flex: 1;
+      padding: 15px 14px;
+      border-radius: 14px;
+      border: 2px solid rgba(244, 63, 94, 0.6);
+      background: rgba(190, 18, 60, 0.28);
+      color: #ffe4e6;
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+    .btn-mic-big.live {
+      border-color: #34d399;
+      background: linear-gradient(135deg, #059669, #10b981);
+      color: #022c22;
+      box-shadow: 0 0 22px rgba(16, 185, 129, 0.4);
+    }
+    .btn-mic-test {
+      padding: 14px 12px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: #fef08a;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .mouth-meter-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .mouth-dot {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #1a1130;
+      border: 2px solid var(--gold);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      transition: transform 0.06s linear;
+    }
+    .vu-track { flex: 1; height: 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+    .vu-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #34d399, #fbbf24, #f43f5e);
+      transition: width 0.05s linear;
+    }
+    .sens-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--muted); font-weight: 700; }
+    .sens-row input[type="range"] { flex: 1; accent-color: var(--gold); }
+    .mic-error { margin-top: 8px; font-size: 12px; color: #fda4af; background: rgba(244, 63, 94, 0.14); padding: 8px 10px; border-radius: 10px; }
+
+    /* Reactions, Buzzers & 1-10 Score Pad */
+    .react-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-bottom: 10px; }
+    .btn-react {
+      padding: 10px 6px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: var(--panel-2);
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .btn-react:active { transform: scale(0.95); border-color: var(--gold); }
+
+    .buzzer-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 12px; }
+    .btn-buz-red {
+      padding: 14px;
+      border-radius: 13px;
+      border: 2px solid #fca5a5;
+      background: linear-gradient(135deg, #b91c1c, #ef4444);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+    .btn-buz-green {
+      padding: 14px;
+      border-radius: 13px;
+      border: 2px solid #86efac;
+      background: linear-gradient(135deg, #047857, #22c55e);
+      color: #022c22;
+      font-size: 14px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .score-pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
+    .btn-score {
+      padding: 11px 0;
+      border-radius: 11px;
+      border: 1.5px solid rgba(251, 191, 36, 0.35);
+      background: #0d091c;
+      color: #fef08a;
+      font-size: 16px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+    .btn-score.picked {
+      background: linear-gradient(135deg, #f59e0b, #fde047);
+      color: #160c02;
+      border-color: #fff;
+    }
+
+    .roster-list { display: flex; flex-direction: column; gap: 6px; }
+    .roster-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #0d0919;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12.5px;
+    }
+    .roster-row.speaking { border-color: var(--green); background: rgba(16, 185, 129, 0.14); }
+
+    .error-banner {
+      background: rgba(220, 38, 38, 0.22);
+      border: 1.5px solid #f87171;
+      color: #fecaca;
+      border-radius: 14px;
+      padding: 14px;
+      font-size: 14px;
+      font-weight: 800;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero-head">
+      <div>
+        <div class="hero-title">🎭 PANEL JURI TAMU LIVE</div>
+        <div id="room-code-label" class="hero-sub">Room: Memuat...</div>
+      </div>
+      <span id="conn-badge" class="status-chip">Menghubungkan...</span>
+    </header>
+
+    <div id="fatal-banner" class="error-banner hidden"></div>
+
+    <!-- STEP 1: JOIN ROOM & PICK CHARACTER -->
+    <section id="join-card" class="card">
+      <h2>👋 Masuk Sebagai Juri Tamu <span id="slot-counter" style="color:var(--cyan);font-size:12px;">-/3 Juri</span></h2>
+      <div class="form-grid">
+        <label>Nama Juri (Tampil di Meja 3D)
+          <input id="inp-judge-name" type="text" maxlength="18" placeholder="Misal: Bang Raka" value="JURI TAMU" />
+        </label>
+        <label>Julukan / Role
+          <input id="inp-judge-role" type="text" maxlength="18" placeholder="Misal: Juri Pedas" value="Juri Tamu" />
+        </label>
+      </div>
+      <div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:7px;">Pilih Karakter 3D Kamu (Bisa diganti kapan saja saat LIVE):</div>
+      <div id="join-avatar-grid" class="avatar-grid"></div>
+      <button id="btn-join-room" class="btn-primary">🎤 Gabung ke Meja Juri 3D Sekarang!</button>
+    </section>
+
+    <!-- STEP 2: ACTIVE LIVE JUDGE STUDIO (Visible after joining!) -->
+    <div id="live-controls" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+      <!-- Current Contestant Joke Display -->
+      <section class="card">
+        <h2>🎤 Peserta di Panggung Saat Ini</h2>
+        <div class="joke-monitor">
+          <div id="live-contestant-who" class="jm-who">Menunggu peserta naik panggung...</div>
+          <div id="live-contestant-setup" class="jm-setup">Belum ada peserta yang tampil. Begitu peserta mulai, teks jokes-nya langsung muncul di sini!</div>
+          <div id="live-contestant-punch" class="jm-punch hidden"></div>
+        </div>
+      </section>
+
+      <!-- Live Mic & Lip-Sync Card -->
+      <section class="card">
+        <h2>🎙️ Mic Suara &amp; Lip-Sync Karakter 3D</h2>
+        <div class="mic-row">
+          <button id="btn-toggle-mic" class="btn-mic-big">🔇 Mic Mati — Klik untuk Ngomong LIVE</button>
+          <button id="btn-test-lipsync" class="btn-mic-test" title="Tes gerak mulut 3D tanpa mic">🗣️ Tes</button>
+        </div>
+        <div class="mouth-meter-row">
+          <div id="mouth-dot" class="mouth-dot">😐</div>
+          <div class="vu-track"><div id="vu-fill" class="vu-fill"></div></div>
+        </div>
+        <div class="sens-row">
+          <span>Sensitivitas Mic: <strong id="lbl-sens" style="color:var(--gold);">1.4×</strong></span>
+          <input id="rng-sens" type="range" min="0.5" max="3.0" step="0.1" value="1.4" />
+        </div>
+        <div id="mic-error" class="mic-error hidden"></div>
+      </section>
+
+      <!-- Live Reaction, Buzzer & 1-10 Score Pad -->
+      <section class="card">
+        <h2>⚡ Reaksi, Buzzer &amp; Angkat Skor 3D</h2>
+        <div class="react-grid">
+          <button class="btn-react" data-react="laugh_wild">😂 Ngakak</button>
+          <button class="btn-react" data-react="cross_arms">😐 Deadpan</button>
+          <button class="btn-react" data-react="shocked">😱 Kaget</button>
+          <button class="btn-react" data-react="facepalm">🤦 Tepok Jidat</button>
+          <button class="btn-react" data-react="applause">👏 Tepuk Tangan</button>
+          <button class="btn-react" data-react="listening">👀 Fokus</button>
+        </div>
+        <div class="buzzer-row">
+          <button id="btn-buzzer-red" class="btn-buz-red">🔴 BUZZER MERAH</button>
+          <button id="btn-buzzer-green" class="btn-buz-green">🟢 BUZZER HIJAU</button>
+        </div>
+        <div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:7px;">Angkat Papan Skor 3D (1–10):</div>
+        <div id="score-pad" class="score-pad"></div>
+      </section>
+
+      <!-- Live Character Switcher (Change 3D Avatar Anytime!) -->
+      <section class="card">
+        <h2>🎨 Ganti Karakter 3D Real-Time</h2>
+        <div id="live-avatar-grid" class="avatar-grid"></div>
+        <div class="form-grid" style="margin-bottom:0;">
+          <input id="live-edit-name" type="text" maxlength="18" placeholder="Nama Juri" />
+          <button id="btn-save-profile" class="btn-primary" style="padding:10px;font-size:13px;">Simpan Nama</button>
+        </div>
+      </section>
+
+      <!-- Active Judges in Room -->
+      <section class="card">
+        <h2>🪑 Juri Aktif di Meja (<span id="roster-count">1</span>/3)</h2>
+        <div id="roster-list" class="roster-list"></div>
+      </section>
+    </div>
+  </div>
+
+  <script type="module" src="/js/judgeClient.js?v=20261229d"></script>
+</body>
+</html>
