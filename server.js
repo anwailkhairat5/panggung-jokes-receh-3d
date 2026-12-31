@@ -78,7 +78,7 @@ const CERT_IP_META_PATH = path.join(CERTS_DIR, "san-ip.txt");
 const UPLOAD_AUDIO_DIR = IS_WRITABLE_ROOT
   ? BUNDLED_AUDIO_DIR
   : path.join(DATA_DIR, "uploads", "audio");
-const SERVER_BUILD_ID = `jokes-receh-v8.29-${Date.now().toString(36)}`;
+const SERVER_BUILD_ID = `jokes-receh-v8.30-${Date.now().toString(36)}`;
 
 // Process-level crash shields so a viral crowd / transient network glitch NEVER kills the LIVE server!
 process.on("unhandledRejection", (reason) => {
@@ -1278,12 +1278,35 @@ function pushLiveActivity({ kind = "chat", user = "Penonton", text = "", coins =
   io.emit("live_activity", item);
 }
 
+function clearLiveActivityFeed() {
+  recentLiveActivity.length = 0;
+  stageState.totalLikes = 0;
+  io.emit("live_activity_reset");
+  io.emit("likes_update", { totalLikes: 0 });
+}
+
+function getFreshLiveActivity() {
+  const cutoff = Date.now() - 5 * 60 * 1000;
+  while (recentLiveActivity.length > 0 && (recentLiveActivity[0]?.ts || 0) < cutoff) {
+    recentLiveActivity.shift();
+  }
+  return recentLiveActivity;
+}
+
 // --- Platform Bridges (TikTok LIVE, YouTube Vertical LIVE, SociaBuzz) ---
 // Hardened v8.17: defensive try/catch + coalesced likes so 1000+ viewers spamming likes/chats NEVER stall Node.js!
+let _wasTikTokConnected = false;
 const tiktokBridge = new TikTokBridge((evt) => {
   if (!evt) return;
   try {
-    if (evt.type === "tiktok_status") io.emit("tiktok_status", evt.payload);
+    if (evt.type === "tiktok_status") {
+      const st = evt.payload || {};
+      if (!st.connected && !st.connecting && (_wasTikTokConnected || recentLiveActivity.length > 0 || stageState.totalLikes > 0)) {
+        clearLiveActivityFeed();
+      }
+      _wasTikTokConnected = Boolean(st.connected);
+      io.emit("tiktok_status", st);
+    }
     else if (evt.type === "tiktok_chat" || evt.type === "comment") {
       const p = evt.payload || {};
       const check = checkIncomingComment(p.comment || "");
@@ -1584,7 +1607,7 @@ io.on("connection", (socket) => {
     tiktokStatus: tiktokBridge.getStatus(),
     youtubeStatus: youtubeBridge.getStatus(),
     sociabuzzStatus: sociabuzzBridge.getStatus(),
-    recentLiveActivity,
+    recentLiveActivity: getFreshLiveActivity(),
     liveSync: stageState.liveSync,
     stage: getStageSnapshotPayload()
   });
@@ -2354,6 +2377,7 @@ app.post("/api/stage/reset", (_req, res) => {
   stageState.stats = { totalPerformed: 0, goldenCount: 0, garingCount: 0, roastCount: 0 };
   stageState.leaderboard = [];
   stageState.sultanHallOfFame = [];
+  clearLiveActivityFeed();
   stageState.chaosRoundsLeft = 0;
   saveStageState();
   io.emit("stage_reset", {});
@@ -2390,7 +2414,11 @@ app.post("/api/tiktok/connect", async (req, res) => {
     res.status(500).json({ ok: false, error: err.message, status: tiktokBridge.getStatus() });
   }
 });
-app.post("/api/tiktok/disconnect", async (_req, res) => { await tiktokBridge.disconnect(); res.json({ ok: true, status: tiktokBridge.getStatus() }); });
+app.post("/api/tiktok/disconnect", async (_req, res) => {
+  await tiktokBridge.disconnect();
+  clearLiveActivityFeed();
+  res.json({ ok: true, status: tiktokBridge.getStatus() });
+});
 
 app.post("/api/youtube/connect", async (req, res) => {
   const target = String(req.body?.target || appConfig.youtubeTarget || "").trim();

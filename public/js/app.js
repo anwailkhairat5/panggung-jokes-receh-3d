@@ -2623,6 +2623,11 @@ function connectSocketIO() {
   });
 
   socket.on("live_activity", (item) => pushLiveProofItem(item));
+  socket.on("live_activity_reset", () => {
+    liveProofFeedBuffer.length = 0;
+    updateLiveProofStats({ viewerCount: 0, totalLikes: 0 });
+    renderLiveProofFeed();
+  });
   socket.on("likes_update", ({ totalLikes }) => updateLiveProofStats({ totalLikes }));
   socket.on("gift_need_comment", (g) => {
     if (!g) return;
@@ -2633,7 +2638,13 @@ function connectSocketIO() {
   });
   socket.on("elevenlabs_credits", (info) => renderElevenLabsCredits(info));
   socket.on("tiktok_status", (st) => {
-    if (st) updateLiveProofStats(st);
+    if (st) {
+      if (!st.connected && !st.connecting) {
+        updateLiveProofStats({ viewerCount: 0, totalLikes: 0 });
+      } else {
+        updateLiveProofStats(st);
+      }
+    }
     const pill = $("tiktok-conn-pill");
     if (pill && st) {
       pill.textContent = st.connected

@@ -662,6 +662,7 @@ export class TikTokBridge {
       this.state.connecting = false;
       if (!this.shouldStayConnected || !this.autoReconnect) {
         this.shouldStayConnected = false;
+        this.resetLiveSessionMetrics();
         if (!this.state.lastError) {
           this.state.lastError = "Koneksi TikTok terputus — klik Hubungkan untuk menyambung lagi.";
         }
@@ -687,6 +688,7 @@ export class TikTokBridge {
     if (this.reconnectAttempts > 10) {
       this.shouldStayConnected = false;
       this.state.connecting = false;
+      this.resetLiveSessionMetrics();
       this.state.lastError = "Koneksi terputus terlalu lama — klik Hubungkan manual saat LIVE siap.";
       this.emitStatus(true);
       return;
@@ -742,6 +744,15 @@ export class TikTokBridge {
     }
   }
 
+  resetLiveSessionMetrics() {
+    this.state.viewerCount = 0;
+    this.state.totalLikes = 0;
+    this.state.chatCount = 0;
+    this.state.giftCount = 0;
+    this.state.giftCoinsTotal = 0;
+    this.state.roomId = "";
+  }
+
   async disconnect() {
     this._connectGen = ++this._connectSeq;
     this.shouldStayConnected = false;
@@ -751,6 +762,7 @@ export class TikTokBridge {
     this.state.connected = false;
     this.state.connecting = false;
     this.state.lastError = "";
+    this.resetLiveSessionMetrics();
     this.emitStatus(true);
   }
 }
