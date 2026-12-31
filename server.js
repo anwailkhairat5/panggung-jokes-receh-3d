@@ -77,7 +77,7 @@ const CERT_IP_META_PATH = path.join(CERTS_DIR, "san-ip.txt");
 const UPLOAD_AUDIO_DIR = IS_WRITABLE_ROOT
   ? BUNDLED_AUDIO_DIR
   : path.join(DATA_DIR, "uploads", "audio");
-const SERVER_BUILD_ID = `jokes-receh-v8.23-${Date.now().toString(36)}`;
+const SERVER_BUILD_ID = `jokes-receh-v8.24-${Date.now().toString(36)}`;
 
 // Process-level crash shields so a viral crowd / transient network glitch NEVER kills the LIVE server!
 process.on("unhandledRejection", (reason) => {
@@ -596,7 +596,7 @@ function getStageSnapshotPayload() {
 function broadcastElevenLabsCreditsToHost(credits) {
   if (!credits) return;
   for (const [sid, meta] of peerMeta.entries()) {
-    if (meta.role === "host" || meta.role === "stage") {
+    if ((meta.role === "host" || meta.role === "stage") && !meta.isObs) {
       io.to(sid).emit("elevenlabs_credits", credits);
     }
   }
@@ -1480,8 +1480,8 @@ io.on("connection", (socket) => {
     stage: getStageSnapshotPayload()
   });
 
-  // Push ElevenLabs real-time credit balance ONLY to Host / Stage (NEVER to Guest /juri!)
-  if (role === "host" || role === "stage") {
+  // Push ElevenLabs real-time credit balance ONLY to non-OBS Host / Stage (NEVER to OBS or Guest /juri!)
+  if ((role === "host" || role === "stage") && !isObs) {
     getElevenLabsCredits(appConfig.elevenlabsApiKey).then((c) => socket.emit("elevenlabs_credits", c)).catch(() => {});
   }
 
@@ -2083,7 +2083,7 @@ app.post("/api/queue/promote", (req, res) => {
   const [item] = stageState.queue.splice(idx, 1);
   item.isVip = true;
   stageState.queue.unshift(item);
-  broadcastStageSnapshot();
+  broadcastStageSnapshot(true);
   if (!stageState.current && !stageState.paused) processNextContestant();
   res.json({ ok: true });
 });
@@ -2093,7 +2093,7 @@ app.post("/api/queue/remove", (req, res) => {
   const idx = stageState.queue.findIndex((q) => q.id === id);
   if (idx >= 0) {
     stageState.queue.splice(idx, 1);
-    broadcastStageSnapshot();
+    broadcastStageSnapshot(true);
   }
   res.json({ ok: true });
 });
@@ -2215,7 +2215,7 @@ app.post("/api/stage/pause", (req, res) => {
 
 app.post("/api/stage/clear-queue", (_req, res) => {
   stageState.queue = [];
-  broadcastStageSnapshot();
+  broadcastStageSnapshot(true);
   res.json({ ok: true });
 });
 

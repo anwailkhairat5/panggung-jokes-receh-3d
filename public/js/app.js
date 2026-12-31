@@ -192,6 +192,7 @@ function setAppScreen(nextScreen) {
   $("main-menu-overlay")?.classList.toggle("hidden", !inMenu);
   $("ingame-corner-bar")?.classList.toggle("hidden", inMenu || IS_OBS || Boolean(DEBUG_POSE));
   $("ingame-corner-right")?.classList.toggle("hidden", inMenu || IS_OBS || Boolean(DEBUG_POSE));
+  $("host-queue-drawer")?.classList.toggle("hidden", inMenu || IS_OBS || Boolean(DEBUG_POSE));
   $("pc-host-dock")?.classList.toggle("hidden", inMenu || IS_OBS || Boolean(DEBUG_POSE));
   $("stage-hud-top")?.classList.toggle("hidden", inMenu);
   if (inMenu) document.body.classList.remove("hud-hidden");
@@ -205,6 +206,20 @@ audio.onSfxTriggered = ({ slotId, itemId, score }) => {
   if (!IS_OBS && obsCount > 0) return;
   socket.emit("stage_sfx_play", { slotId, itemId, score });
 };
+
+// Auto-refresh ElevenLabs credit balance right after every ElevenLabs TTS finishes playing (Host Desktop only!)
+let _elCreditRefreshTimer = null;
+function scheduleElevenLabsCreditsRefresh(delayMs = 450) {
+  if (IS_OBS || DEBUG_POSE) return;
+  clearTimeout(_elCreditRefreshTimer);
+  _elCreditRefreshTimer = setTimeout(() => {
+    fetch("/api/elevenlabs/credits")
+      .then((r) => r.json())
+      .then((info) => renderElevenLabsCredits(info))
+      .catch(() => {});
+  }, delayMs);
+}
+audio.onElevenLabsSpeechEnded = () => scheduleElevenLabsCreditsRefresh(350);
 
 // Start in Main Menu 3D unless ?obs=1 or ?debugPose
 setAppScreen((IS_OBS || DEBUG_POSE) ? "stage" : "main_menu");
@@ -1386,22 +1401,49 @@ function renderElevenLabsCredits(info = {}) {
   const remEl = $("el-credit-remaining");
   const tierEl = $("el-credit-tier");
   const barEl = $("el-credit-bar");
-  if (!remEl) return;
+  const hudPill = $("host-el-credit-pill");
+  const hudText = $("host-el-credit-text");
+
+  if (hudPill) {
+    hudPill.classList.remove("warn", "danger-blink");
+  }
 
   if (!info.ok) {
-    remEl.textContent = info.error || "API Key belum aktif / Mode Gratis";
-    if (tierEl) tierEl.textContent = "OFFLINE / FREE";
-    if (barEl) barEl.style.width = "0%";
+    const isUnconfigured = info.configured === false;
+    const errText = isUnconfigured
+      ? "API Key belum diatur (Mode Gratis)"
+      : (info.error || "API Key Invalid / Habis");
+    if (remEl) remEl.textContent = errText;
+    if (tierEl) tierEl.textContent = isUnconfigured ? "BELUM DIATUR" : "INVALID / HABIS";
+    if (barEl) {
+      barEl.style.width = "0%";
+      barEl.style.background = isUnconfigured ? "#fbbf24" : "#ef4444";
+    }
+    if (hudPill && hudText) {
+      hudText.textContent = isUnconfigured
+        ? "Kredit 11Labs: Belum Diatur"
+        : "Kredit 11Labs: Invalid / Habis!";
+      hudPill.classList.add(isUnconfigured ? "warn" : "danger-blink");
+    }
     return;
   }
-  const rem = Number(info.remaining ?? 0);
-  const lim = Math.max(1, Number(info.limit ?? 10000));
+
+  const rem = Math.max(0, Number(info.remaining ?? 0));
+  const lim = Math.max(1, Number(info.characterLimit ?? info.limit ?? 10000));
   const pct = Math.max(0, Math.min(100, Math.round((rem / lim) * 100)));
-  remEl.textContent = `Sisa: ${rem.toLocaleString("id-ID")} / ${lim.toLocaleString("id-ID")} karakter (${pct}%)`;
-  if (tierEl) tierEl.textContent = `${info.tier || "STANDARD"}`;
+  const remFmt = rem.toLocaleString("id-ID");
+  const limFmt = lim.toLocaleString("id-ID");
+
+  if (remEl) remEl.textContent = `Sisa: ${remFmt} / ${limFmt} karakter (${pct}%)`;
+  if (tierEl) tierEl.textContent = `${String(info.tier || "STANDARD").toUpperCase()}`;
   if (barEl) {
     barEl.style.width = `${pct}%`;
-    barEl.style.background = pct < 15 ? "#ef4444" : (pct < 40 ? "#fbbf24" : "#34d399");
+    barEl.style.background = rem < 200 ? "#ef4444" : (rem < 1000 ? "#fbbf24" : "#34d399");
+  }
+  if (hudPill && hudText) {
+    hudText.textContent = `Kredit 11Labs: ${remFmt} / ${limFmt}`;
+    if (rem < 200) hudPill.classList.add("danger-blink");
+    else if (rem < 1000) hudPill.classList.add("warn");
   }
 }
 
@@ -1510,6 +1552,83 @@ function loadBotJudgeEditorSlot(idx = 0) {
   if ($("chk-bot-mustache")) $("chk-bot-mustache").checked = j.gender !== "female" && Boolean(ap.hasMustache);
 }
 
+function openSettingsTab(tabKey = "live") {
+  $("hamburger-modal")?.classList.remove("hidden");
+  document.querySelectorAll("#drawer-tabs .d-tab").forEach((t) => {
+    t.classList.toggle("active", t.dataset.tab === tabKey);
+  });
+  document.querySelectorAll(".drawer-scroll .d-pane").forEach((p) => {
+    p.classList.toggle("active", p.dataset.pane === tabKey);
+  });
+  if (tabKey === "live") renderMenuQueueList();
+}
+
+function renderHostQueueDrawer() {
+  if (IS_OBS || DEBUG_POSE) return;
+  const listEl = $("hq-list");
+  const countEl = $("hq-count");
+  const tabCountEl = $("hq-tab-count");
+  const q = latestStageState.queue || [];
+  if (countEl) countEl.textContent = String(q.length);
+  if (tabCountEl) tabCountEl.textContent = String(q.length);
+  if (!listEl) return;
+
+  if (q.length === 0) {
+    listEl.innerHTML = `<div class="hq-empty">Belum ada penonton mengantre.<br/>Komentar TikTok / Simulator akan muncul di sini.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = q.map((item, idx) => {
+    const rawName = String(item.nickname || item.username || "Penonton");
+    const handle = item.username ? `@${String(item.username).replace(/^@/, "")}` : rawName;
+    const initial = escapeHtml(rawName.trim().charAt(0).toUpperCase() || "P");
+    const avatarSrc = item.avatar && /^https?:\/\//i.test(item.avatar)
+      ? `/api/avatar-proxy?url=${encodeURIComponent(item.avatar)}`
+      : "";
+    const avatarHtml = avatarSrc
+      ? `<span>${initial}</span><img src="${avatarSrc}" alt="" loading="lazy" onerror="this.remove();" />`
+      : `<span>${initial}</span>`;
+    const giftCoins = Number(item.giftCoins || 0);
+    const giftBadge = giftCoins > 0
+      ? `<span class="hq-gift-badge">💎 +${giftCoins.toLocaleString("id-ID")} Koin</span>`
+      : "";
+    return `
+      <div class="hq-card ${item.isVip || item.highlighted || giftCoins > 0 ? "vip" : ""}">
+        <div class="hq-card-top">
+          <span class="hq-rank">#${idx + 1}</span>
+          <div class="hq-avatar">${avatarHtml}</div>
+          <div class="hq-user-wrap">
+            <div class="hq-user-row">
+              <span class="hq-username" title="${escapeHtml(rawName)} (${escapeHtml(handle)})">${escapeHtml(handle)}</span>
+              ${giftBadge}
+            </div>
+          </div>
+        </div>
+        <div class="hq-joke" title="${escapeHtml(item.comment || "")}">${escapeHtml(item.comment || "")}</div>
+        <div class="hq-actions">
+          <button class="hq-btn-pin" data-hq-prom="${escapeHtml(item.id)}" title="Panggil Maju Sekarang (Pin Top #1)">⚡ Maju #1</button>
+          <button class="hq-btn-del" data-hq-rem="${escapeHtml(item.id)}" title="Hapus dari antrean">🗑️</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  listEl.querySelectorAll("[data-hq-prom]").forEach((b) => {
+    b.onclick = () => fetch("/api/queue/promote", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: b.dataset.hqProm })
+    }).catch(() => {});
+  });
+  listEl.querySelectorAll("[data-hq-rem]").forEach((b) => {
+    b.onclick = () => fetch("/api/queue/remove", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: b.dataset.hqRem })
+    }).catch(() => {});
+  });
+}
+
 function renderMenuQueueList() {
   const listEl = $("menu-queue-list");
   const countEl = $("menu-queue-count");
@@ -1585,6 +1704,35 @@ function bindAllSpaUiControls() {
   $("btn-open-qr")?.addEventListener("click", () => {
     $("qr-modal")?.classList.remove("hidden");
     refreshQrPanelUrls();
+  });
+  $("host-el-credit-pill")?.addEventListener("click", () => {
+    openSettingsTab("ai");
+    setTimeout(() => $("inp-el-apikey")?.focus(), 120);
+  });
+
+  // --- HOST COLLAPSIBLE LIVE QUEUE DRAWER ---
+  const queueDrawer = $("host-queue-drawer");
+  const queueArrow = $("hq-collapse-arrow");
+  const setQueueDrawerCollapsed = (collapsed) => {
+    if (!queueDrawer) return;
+    queueDrawer.classList.toggle("collapsed", collapsed);
+    if (queueArrow) queueArrow.textContent = collapsed ? "◀" : "▶";
+    try { localStorage.setItem("pjr_hq_collapsed", collapsed ? "1" : "0"); } catch (_) {}
+  };
+  let initialCollapsed = window.innerWidth <= 768;
+  try {
+    const saved = localStorage.getItem("pjr_hq_collapsed");
+    if (saved === "1" || saved === "0") initialCollapsed = saved === "1";
+  } catch (_) {}
+  setQueueDrawerCollapsed(initialCollapsed);
+
+  $("btn-toggle-queue-drawer")?.addEventListener("click", () => {
+    setQueueDrawerCollapsed(!queueDrawer?.classList.contains("collapsed"));
+  });
+  $("btn-hq-clear-all")?.addEventListener("click", () => {
+    const qLen = (latestStageState.queue || []).length;
+    if (qLen === 0) return;
+    fetch("/api/stage/clear-queue", { method: "POST" }).catch(() => {});
   });
   $("btn-close-qr")?.addEventListener("click", () => $("qr-modal")?.classList.add("hidden"));
 
@@ -1901,6 +2049,9 @@ function bindAllSpaUiControls() {
   $("sel-contestant-tts")?.addEventListener("change", (e) => saveConfigPatch({ contestantTtsProvider: e.target.value }));
   $("sel-judge-tts")?.addEventListener("change", (e) => saveConfigPatch({ judgeTtsProvider: e.target.value }));
 
+  $("btn-open-el-apikeys")?.addEventListener("click", () => {
+    window.open("https://elevenlabs.io/app/settings/api-keys", "_blank", "noopener,noreferrer");
+  });
   $("btn-refresh-el-credits")?.addEventListener("click", async () => {
     if ($("el-credit-remaining")) $("el-credit-remaining").textContent = "Mengecek saldo...";
     const info = await fetch("/api/elevenlabs/credits").then((r) => r.json()).catch(() => ({ ok: false }));
@@ -2131,6 +2282,7 @@ function updateStatsUI(st) {
   if ($("btn-menu-pause")) $("btn-menu-pause").textContent = st.paused ? "▶ Lanjut" : "⏸ Jeda";
   updateSultanHallOfFameBanner(st.sultanHallOfFame || []);
   renderMenuQueueList();
+  renderHostQueueDrawer();
 }
 
 // Expose socket safely for debug pose isolation
@@ -2158,6 +2310,7 @@ function connectSocketIO() {
     syncMirrorMute();
     updateStatsUI(p.stage || {});
     if (p.room) syncRoomToStage(p.room);
+    if (!IS_OBS && !DEBUG_POSE) scheduleElevenLabsCreditsRefresh(150);
     if (p.tiktokStatus) {
       const pill = $("tiktok-conn-pill");
       if (pill) {

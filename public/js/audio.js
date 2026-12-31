@@ -921,6 +921,9 @@ export class ComedyAudioEngine {
       this._speechCancelCb = null;
       this.isSpeaking = false;
       this.updateBgmGain();
+      if (prefetched?.provider === "elevenlabs" && typeof this.onElevenLabsSpeechEnded === "function") {
+        try { this.onElevenLabsSpeechEnded(); } catch (_) {}
+      }
     }
   }
 }

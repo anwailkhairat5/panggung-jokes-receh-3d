@@ -1,5 +1,5 @@
 // Panggung Jokes Receh 3D v7.1 — Electron Main Process (Forced Full GPU Hardware Acceleration + Zero Background Throttling)
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, shell } from "electron";
 import { spawn } from "child_process";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -26,16 +26,29 @@ app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 let mainWindow = null;
 let serverProc = null;
 
-async function isServerHealthy() {
+const CLOUD_BASE_URL = process.env.CLOUD_APP_URL || "https://panggung-jokes-receh-3d.hostless.app";
+const FORCE_LOCAL = process.argv.includes("--local");
+let activeStageUrl = "http://localhost:3001/?desktop=1";
+
+async function isUrlHealthy(url, timeoutMs = 2500) {
   try {
-    const r = await fetch("http://127.0.0.1:3001/api/health", { signal: AbortSignal.timeout(900) });
+    const r = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
     return r.ok;
   } catch (_) {
     return false;
   }
 }
 
+async function isServerHealthy() {
+  return isUrlHealthy("http://127.0.0.1:3001/api/health", 900);
+}
+
 async function ensureBackendServer() {
+  if (!FORCE_LOCAL && (await isUrlHealthy(`${CLOUD_BASE_URL}/api/health`, 3000))) {
+    activeStageUrl = `${CLOUD_BASE_URL}/?desktop=1`;
+    return true;
+  }
+  activeStageUrl = "http://localhost:3001/?desktop=1";
   if (await isServerHealthy()) return true;
   serverProc = spawn(process.execPath.includes("electron") ? "node" : process.execPath, ["server.js"], {
     cwd: ROOT_DIR,
@@ -68,9 +81,14 @@ function createMainWindow() {
     }
   });
 
-  // Never spawn external popup windows — 100% 1-Page SPA!
-  mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  mainWindow.loadURL("http://localhost:3001/?desktop=1");
+  // Keep 100% 1-Page SPA inside Electron, while safely routing external ElevenLabs API Key links to system browser!
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\/([a-z0-9-]+\.)?elevenlabs\.io(\/|$)/i.test(String(url || ""))) {
+      shell.openExternal(url).catch(() => {});
+    }
+    return { action: "deny" };
+  });
+  mainWindow.loadURL(activeStageUrl);
 
   mainWindow.on("closed", () => {
     mainWindow = null;

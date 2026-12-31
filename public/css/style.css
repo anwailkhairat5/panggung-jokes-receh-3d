@@ -83,6 +83,8 @@ body.obs-mode .gift-alert {
 /* Pure OBS 1080x1920 Mode: Zero menus, zero buttons, zero modals! */
 body.obs-mode #ingame-corner-bar,
 body.obs-mode #ingame-corner-right,
+body.obs-mode #host-el-credit-pill,
+body.obs-mode #host-queue-drawer,
 body.obs-mode #btn-restore-hud,
 body.obs-mode #main-menu-overlay,
 body.obs-mode #customizer-modal,
@@ -93,6 +95,8 @@ body.obs-mode #audio-unlock-banner { display: none !important; }
 
 /* 1-Click Clean Mode (Hide HUD) for Host Live Preview */
 body.hud-hidden:not(.obs-mode) #stage-hud-top,
+body.hud-hidden:not(.obs-mode) #host-el-credit-pill,
+body.hud-hidden:not(.obs-mode) #host-queue-drawer,
 body.hud-hidden:not(.obs-mode) #pc-host-dock { opacity: 0; pointer-events: none; transform: translateY(-8px); transition: opacity 0.2s ease, transform 0.2s ease; }
 body.hud-hidden:not(.obs-mode) #btn-restore-hud { display: inline-flex !important; }
 .hud-restore-btn {
@@ -1317,3 +1321,322 @@ body.obs-mode .verdict-banner { font-size: 2.9cqw; padding: 1.6cqw 2.4cqw; }
   border-color: #fef08a;
 }
 .studio-action-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+/* ============================================================================
+   HOST DESKTOP EXCLUSIVE: ELEVENLABS CREDIT PILL + API KEY LINK + QUEUE DRAWER
+   ============================================================================ */
+.host-el-credit-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  background: rgba(8, 18, 22, 0.82);
+  color: #a7f3d0;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.15px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
+  transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+.host-el-credit-pill:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.12);
+}
+.host-el-credit-pill.warn {
+  border-color: rgba(251, 191, 36, 0.85);
+  background: rgba(45, 29, 4, 0.88);
+  color: #fde047;
+}
+.host-el-credit-pill.danger-blink {
+  border-color: #ef4444;
+  background: rgba(69, 10, 10, 0.92);
+  color: #fecaca;
+  animation: elCreditDangerPulse 0.95s ease-in-out infinite;
+}
+@keyframes elCreditDangerPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.72), 0 3px 12px rgba(0, 0, 0, 0.45);
+    border-color: #f87171;
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(239, 68, 68, 0), 0 0 18px rgba(239, 68, 68, 0.85);
+    border-color: #fecaca;
+  }
+}
+
+.el-key-row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.el-key-row input {
+  flex: 1 1 220px;
+}
+.el-ext-btn {
+  background: linear-gradient(135deg, #1d4ed8, #4f46e5) !important;
+  border: 1px solid rgba(147, 197, 253, 0.55) !important;
+  color: #eff6ff !important;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.el-ext-btn:hover {
+  filter: brightness(1.12);
+}
+
+/* Collapsible Host Live Queue Drawer (Right Side, Strictly Hidden in OBS/Clean Mode) */
+.host-queue-drawer {
+  position: absolute;
+  top: 76px;
+  right: 10px;
+  z-index: 28;
+  display: flex;
+  align-items: flex-start;
+  pointer-events: none;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+.host-queue-drawer.hidden { display: none !important; }
+.host-queue-drawer.collapsed .hq-panel {
+  display: none;
+}
+
+.hq-collapse-tab {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 11px 0 0 11px;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  border-right: none;
+  background: rgba(14, 9, 28, 0.86);
+  color: #fef08a;
+  font-size: 11.5px;
+  font-weight: 900;
+  cursor: pointer;
+  margin-top: 8px;
+  box-shadow: -4px 4px 14px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(8px);
+}
+.host-queue-drawer.collapsed .hq-collapse-tab {
+  border-radius: 11px;
+  border-right: 1px solid rgba(251, 191, 36, 0.45);
+}
+.hq-collapse-tab:hover { background: rgba(28, 17, 52, 0.94); }
+.hq-tab-badge { display: inline-flex; align-items: center; gap: 3px; }
+
+.hq-panel {
+  pointer-events: auto;
+  width: 288px;
+  max-width: min(288px, 78vw);
+  max-height: calc(100% - 170px);
+  max-height: min(56vh, 480px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid rgba(251, 191, 36, 0.36);
+  background: rgba(11, 7, 22, 0.86);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+.hq-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+}
+.hq-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #fef08a;
+}
+.hq-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.2);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fde047;
+  font-size: 11px;
+  font-weight: 900;
+}
+.hq-clear-btn {
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: rgba(127, 29, 29, 0.45);
+  color: #fecaca;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.hq-clear-btn:hover { background: rgba(185, 28, 28, 0.72); }
+
+.hq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  overflow-y: auto;
+  flex: 1;
+}
+.hq-empty {
+  text-align: center;
+  padding: 18px 10px;
+  font-size: 11.5px;
+  color: #a89fc4;
+  font-style: italic;
+}
+.hq-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 9px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.045);
+}
+.hq-card.vip {
+  border-color: rgba(251, 191, 36, 0.65);
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.12), rgba(217, 119, 6, 0.08));
+}
+.hq-card-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.hq-rank {
+  font-size: 11px;
+  font-weight: 900;
+  color: #fde047;
+  background: rgba(251, 191, 36, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  border-radius: 7px;
+  padding: 2px 6px;
+  flex-shrink: 0;
+}
+.hq-avatar {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #6366f1, #ec4899);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.hq-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.hq-user-wrap {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.hq-user-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.hq-username {
+  font-size: 12px;
+  font-weight: 900;
+  color: #f8f4ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hq-gift-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.26), rgba(251, 191, 36, 0.3));
+  border: 1px solid rgba(253, 224, 71, 0.72);
+  color: #fef08a;
+  font-size: 10px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+.hq-joke {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: #d8d0ee;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+.hq-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+}
+.hq-btn-pin {
+  flex: 1;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.88), rgba(251, 191, 36, 0.88));
+  color: #160c02;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.hq-btn-pin:hover { filter: brightness(1.08); }
+.hq-btn-del {
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: rgba(127, 29, 29, 0.55);
+  color: #fecaca;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.hq-btn-del:hover { background: rgba(185, 28, 28, 0.82); }
+
+@media (max-width: 768px) {
+  .host-el-credit-pill {
+    padding: 5px 7px;
+    font-size: 10px;
+  }
+  .host-queue-drawer {
+    top: 82px;
+    right: 6px;
+  }
+  .hq-panel {
+    width: 244px;
+    max-height: 44vh;
+  }
+}

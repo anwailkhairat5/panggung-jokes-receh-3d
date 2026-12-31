@@ -470,16 +470,31 @@ async function synthesizeGoogleHttpBackup(text, lang = "id") {
 }
 
 export async function getElevenLabsCredits(apiKey) {
-  if (!apiKey) return { configured: false };
+  if (!apiKey) return { configured: false, ok: false, error: "API Key belum diatur" };
   try {
     const res = await fetch("https://api.elevenlabs.io/v1/user/subscription", {
-      headers: { "xi-api-key": apiKey }
+      headers: { "xi-api-key": apiKey },
+      signal: AbortSignal.timeout(8000)
     });
-    if (!res.ok) return { configured: true, ok: false, error: `HTTP ${res.status}` };
+    if (!res.ok) {
+      const errLabel = (res.status === 401 || res.status === 403)
+        ? "API Key Invalid / Habis"
+        : `HTTP ${res.status}`;
+      return { configured: true, ok: false, status: res.status, error: errLabel };
+    }
     const d = await res.json();
     const count = Number(d.character_count || 0);
     const limit = Number(d.character_limit || 0);
-    return { configured: true, ok: true, tier: d.tier || "free", characterCount: count, characterLimit: limit, remaining: Math.max(0, limit - count) };
+    const remaining = Math.max(0, limit - count);
+    return {
+      configured: true,
+      ok: true,
+      tier: d.tier || "free",
+      characterCount: count,
+      characterLimit: limit,
+      limit,
+      remaining
+    };
   } catch (err) {
     return { configured: true, ok: false, error: err.message };
   }

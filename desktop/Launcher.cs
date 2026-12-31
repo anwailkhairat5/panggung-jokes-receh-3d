@@ -7,12 +7,12 @@ using System.Windows.Forms;
 
 class PanggungJokesRecehDesktopApp
 {
-    static bool IsServerHealthy(string url)
+    static bool IsServerHealthy(string url, int timeoutMs = 1500)
     {
         try
         {
             var req = (HttpWebRequest)WebRequest.Create(url);
-            req.Timeout = 1000;
+            req.Timeout = timeoutMs;
             using (var resp = (HttpWebResponse)req.GetResponse())
             {
                 return resp.StatusCode == HttpStatusCode.OK;
@@ -69,14 +69,37 @@ class PanggungJokesRecehDesktopApp
             return;
         }
 
+        string cloudBaseUrl = "https://panggung-jokes-receh-3d.hostless.app";
+        string cloudHealthUrl = cloudBaseUrl + "/api/health";
+        string cloudStageUrl = cloudBaseUrl + "/?desktop=1";
         string healthUrl = "http://127.0.0.1:3001/api/health";
         string stageUrl = "http://localhost:3001/?desktop=1";
+        bool forceLocal = false;
+        if (args != null)
+        {
+            foreach (var a in args)
+            {
+                if (string.Equals(a, "--local", StringComparison.OrdinalIgnoreCase))
+                {
+                    forceLocal = true;
+                }
+            }
+        }
+
         Process nodeProc = null;
         bool startedByUs = false;
+        bool useCloud = false;
 
         try
         {
-            if (!IsServerHealthy(healthUrl))
+            ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
+            if (!forceLocal && IsServerHealthy(cloudHealthUrl, 3500))
+            {
+                useCloud = true;
+                stageUrl = cloudStageUrl;
+            }
+
+            if (!useCloud && !IsServerHealthy(healthUrl))
             {
                 var nodePsi = new ProcessStartInfo
                 {

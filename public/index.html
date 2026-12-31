@@ -63,8 +63,12 @@
             </div>
           </div>
 
-          <!-- Right Controls (Hidden in OBS & Main Menu) -->
+          <!-- Right Controls (Hidden in OBS, Clean Mode & Main Menu) -->
           <div id="ingame-corner-right" class="corner-right-group hidden">
+            <button id="host-el-credit-pill" class="host-el-credit-pill" title="Sisa Kredit ElevenLabs Real-Time — Klik untuk buka pengaturan API Key">
+              <span class="el-pill-ico">🎙️</span>
+              <span id="host-el-credit-text">Kredit 11Labs: —</span>
+            </button>
             <button id="btn-quick-customize" class="corner-icon-btn" title="Edit Karakter & Nama In-Game">🎨 <span>Karakter</span></button>
             <button id="btn-open-qr" class="corner-icon-btn primary" title="Invite Juri & Remote HP">📨 <span>Invite</span></button>
           </div>
@@ -91,6 +95,28 @@
         <div id="gift-alert-title" class="gift-alert-title">⚡ MIC PRIORITAS #1!</div>
         <div id="gift-alert-sub" class="gift-alert-sub">Penonton maju ke urutan paling depan!</div>
       </div>
+
+      <!-- HOST DESKTOP COLLAPSIBLE LIVE QUEUE DRAWER (Strictly Hidden in ?obs=1, Clean Mode & Main Menu!) -->
+      <aside id="host-queue-drawer" class="host-queue-drawer hidden" aria-label="Antrean Peserta Live">
+        <button id="btn-toggle-queue-drawer" class="hq-collapse-tab" title="Lipat / Buka Panel Antrean Peserta">
+          <span id="hq-collapse-arrow">▶</span>
+          <span class="hq-tab-badge">📋 <strong id="hq-tab-count">0</strong></span>
+        </button>
+        <div id="host-queue-panel" class="hq-panel">
+          <div class="hq-head">
+            <div class="hq-title">
+              <span>📋 Antrean Live</span>
+              <span id="hq-count" class="hq-count-pill">0</span>
+            </div>
+            <div class="hq-head-actions">
+              <button id="btn-hq-clear-all" class="hq-clear-btn" title="Reset / Kosongkan Semua Antrean">🗑️ Reset</button>
+            </div>
+          </div>
+          <div id="hq-list" class="hq-list">
+            <div class="hq-empty">Belum ada penonton mengantre.</div>
+          </div>
+        </div>
+      </aside>
 
       <!-- LOWER SHOW CARDS (Giant Ultra-Contrast Mobile Readable + Sultan Diamond/Gold Frame!) -->
       <section class="stage-hud-bottom">
@@ -515,9 +541,10 @@
                 <div class="meter-track" style="height:8px;margin:8px 0;">
                   <div id="el-credit-bar" class="meter-fill" style="width:0%;background:linear-gradient(90deg,#34d399,#fbbf24);"></div>
                 </div>
-                <div class="input-row">
+                <div class="input-row el-key-row">
                   <input id="inp-el-apikey" type="password" placeholder="Tempel ElevenLabs API Key baru (ganti live tanpa restart)..." />
-                  <button id="btn-swap-el-key" class="spa-btn primary sm">💾 Ganti Key</button>
+                  <button id="btn-swap-el-key" class="spa-btn primary sm">💾 Simpan &amp; Cek Kredit</button>
+                  <button id="btn-open-el-apikeys" type="button" class="spa-btn el-ext-btn sm" title="Buka halaman API Keys ElevenLabs di browser eksternal">🔑 Ambil / Cek API Key ElevenLabs ↗</button>
                 </div>
                 <div id="el-key-msg" class="mini-note"></div>
               </div>
