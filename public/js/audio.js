@@ -140,18 +140,19 @@ export class ComedyAudioEngine {
     return (this.audioLibrary?.items || []).find((x) => x.id === itemId) || null;
   }
 
-  // Breathless Vacuum Pause (0.25s hard audio gate right before punchline / climax!)
+  // Smooth dramatic dip before punchline (NEVER hard-mutes or stops BGM!)
   setVacuumSilence(active) {
     this.vacuumDucked = Boolean(active);
-    this.updateBgmGain(active ? 0.03 : 0.14);
+    this.updateBgmGain(active ? 0.12 : 0.22);
   }
 
   updateBgmGain(rampSec = 0.25) {
     if (!this.ctx || !this.bgmGain) return;
     let target = this.bgmVolume * 0.24;
-    if (this.muted || !this.bgmEnabled || this.vacuumDucked) target = 0.0001;
+    if (this.muted || !this.bgmEnabled) target = 0.0001;
     else {
       if (this.isSpeaking) target *= 0.34;
+      else if (this.vacuumDucked) target *= 0.55;
       if (this.hostMicMode) target *= 0.55;
     }
     try {
