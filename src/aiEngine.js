@@ -9,6 +9,7 @@ import {
   JUDGE_SHOW_PRESETS,
   VERDICT_META,
   splitJokeSetupPunchline,
+  classifyIncomingJokeHeuristic,
   resolveEffectiveAiJudges,
   normalizeJudgePersonaKey
 } from "./comedyPresets.js";
@@ -409,6 +410,8 @@ function evaluateOffline({ nickname, username, comment, gender, honorific, isVip
   const text = String(comment || "").trim();
   const lower = text.toLowerCase();
   const { setup, punchline } = splitJokeSetupPunchline(text);
+  const jokeCheck = classifyIncomingJokeHeuristic(text);
+  const isJoke = Boolean(jokeCheck.isJoke);
   const keywords = extractJokeKeywords(text);
   const kw1 = keywords[0] || "itu";
   const kw2 = keywords[1] || kw1;
@@ -472,6 +475,7 @@ function evaluateOffline({ nickname, username, comment, gender, honorific, isVip
   else leadJudgeIndex = offlineRotator % 3;
 
   return {
+    isJoke,
     setup,
     punchline,
     judges,
@@ -550,10 +554,20 @@ ATURAN WAJIB (HARUS DITAATI 100%):
    - "[hela napas berat] Haaah... garing banget sumpah."
 3. WAJIB NYAMBUNG KE KATA KUNCI JOKES: Setiap juri WAJIB menyebut atau menyindir minimal 1 kata/objek spesifik dari isi jokes penonton (misal kalau jokes tentang kucing, bahas kucing-nya). DILARANG memberi komentar umum!
 4. SINGKAT & PADAT (IRIT KREDIT TTS): Maksimal 1–2 kalimat pendek (MAKSIMAL 12–15 KATA per juri), langsung punchy.
-5. SMART SETUP & PUNCHLINE SPLITTER (WAJIB PRESISI):
-   - DILARANG mengubah, mengganti, atau menambah isi jokes penonton! Pertahankan kata-kata asli pengirim, hanya perbaiki pemenggalan dan tanda baca ("?", ",", "!") agar jeda komedinya pas.
-   - Jika jokes berupa tebak-tebakan (contoh: "mangga mangga apa yang bisa berenang manggabai"), pisahkan secara akurat menjadi setup: "Mangga, mangga apa yang bisa berenang?" dan punchline: "Manggabai!".
-   - Jika jokes berupa cerita pendek / satu kalimat utuh (one-liner) tanpa bagian tanya-jawab, masukkan SELURUH kalimat ke "setup" dan KOSONGKAN "punchline" (""). DILARANG memotong paksa di tengah kalimat!
+5. SMART COMEDY SPLITTER (WAJIB DETEKSI 4 POLA KOMEDI INDONESIA + SET "isJoke": true/false):
+   - DILARANG mengubah/menambah isi jokes penonton — pertahankan kata-kata asli pengirim, hanya perbaiki pemenggalan dan tanda baca ("?", "...", "!") agar jeda komedi & intonasi TTS tegas (tidak menggantung).
+   - CONTOH NYATA (FEW-SHOT WAJIB DIIKUTI):
+     * Pola 1 — Pantun Kilat (Sampiran -> Isi):
+       Input: "ikan hiu makan tomat, i love you so much..."
+       Output: "isJoke": true, "setup": "Ikan hiu makan tomat...", "punchline": "I love you so much!"
+     * Pola 2 — Tebak-Tebakan (Pertanyaan -> Jawaban Pelesetan):
+       Input: "mangga mangga apa yang bisa berenang manggabai"
+       Output: "isJoke": true, "setup": "Mangga, mangga apa yang bisa berenang?", "punchline": "Manggabai!"
+     * Pola 3 — Premis & Twist (Pengantar -> Kejutan/Punchline):
+       Input: "gajian cuma numpang lewat doang kayak mantan minta balikan"
+       Output: "isJoke": true, "setup": "Gajian cuma numpang lewat doang...", "punchline": "Kayak mantan minta balikan!"
+     * Pola 4 — Komentar Biasa / Bukan Jokes (contoh: "halo bang", "absen dari medan", "cek sound"):
+       Output: "isJoke": false, "setup": "Halo bang, absen dari Medan!", "punchline": ""
 6. 100% aman Community Guidelines TikTok LIVE (tanpa SARA, body shaming, kata kasar/vulgar, judi, atau ajakan transaksi luar).`;
 
   const presetNote = preset?.systemHint ? `\nMode Acara Aktif: ${preset.systemHint}` : "";
@@ -562,8 +576,9 @@ ATURAN WAJIB (HARUS DITAATI 100%):
 
 Output HARUS berupa JSON valid SAJA tanpa markdown/penjelasan tambahan dengan skema tepat:
 {
-  "setup": "kalimat pembuka/pertanyaan joke penonton",
-  "punchline": "kalimat jawaban/punchline (kosong string jika memang 1 kalimat pendek)",
+  "isJoke": true,
+  "setup": "bagian sampiran / pertanyaan / premis (akhiri ? atau ...)",
+  "punchline": "bagian isi pantun / jawaban / twist (akhiri !, atau kosong string jika bukan 2 bagian)",
   "leadJudgeIndex": 0,
   "judges": [
     { "score": 9, "reaction": "laugh_wild", "buzzer": "green", "comment": "komentar sesuai persona juri 1 max 15 kata menyebut kata kunci jokes" },
@@ -729,9 +744,9 @@ async function callOpenAI({ systemPrompt, userPrompt, apiKey, baseUrl, model }) 
 
 function resolveVerifiedSplit(originalComment, parsedSetup, parsedPunchline) {
   const fallback = splitJokeSetupPunchline(originalComment);
-  const s = String(parsedSetup || "").replace(/\s+/g, " ").trim();
+  let s = String(parsedSetup || "").replace(/\s+/g, " ").trim();
   const hasExplicitPunchField = typeof parsedPunchline === "string";
-  const p = hasExplicitPunchField ? parsedPunchline.replace(/\s+/g, " ").trim() : "";
+  let p = hasExplicitPunchField ? parsedPunchline.replace(/\s+/g, " ").trim() : "";
   if (!s) return fallback;
 
   // Verify LLM preserved viewer's original words (did not rewrite/hallucinate a completely different joke)
@@ -747,11 +762,31 @@ function resolveVerifiedSplit(originalComment, parsedSetup, parsedPunchline) {
       return fallback;
     }
   }
+
+  // Smart Punctuation Fallback: if LLM returned empty punchline BUT original text clearly has a middle comma/period/question
+  // (e.g. pantun "ikan hiu makan tomat, i love you so much") and fallback found a clean 2-part split, use it!
+  if (!p && fallback.punchline && /[,?.]/.test(originalComment.slice(4, -2))) {
+    return fallback;
+  }
+
+  // Polish ending punctuation so TTS intonation is crisp & decisive (never hanging!)
+  if (p) {
+    if (!/[?!]$/.test(s) && !/\.\.\.$/.test(s)) {
+      const isQ = /\b(?:apa|kenapa|mengapa|knp|siapa|dimana|gimana|bagaimana)\b/i.test(s);
+      s = isQ ? `${s.replace(/[,;:\s.]+$/, "")}?` : `${s.replace(/[,;:\s.]+$/, "")}...`;
+    }
+    if (!/[?!]$/.test(p)) {
+      p = `${p.replace(/[,;:\s.]+$/, "")}!`;
+    }
+  }
+
   return { setup: s, punchline: hasExplicitPunchField ? p : fallback.punchline };
 }
 
 function finalizeAiOutput(parsed, { comment, nickname, username, gender, honorific, bonusScore = 0, source, config = {}, keywords = [] }) {
   const { setup, punchline } = resolveVerifiedSplit(comment, parsed?.setup, parsed?.punchline);
+  const heuristicCheck = classifyIncomingJokeHeuristic(comment);
+  const isJoke = typeof parsed?.isJoke === "boolean" ? parsed.isJoke : heuristicCheck.isJoke;
   const kw = keywords[0] || "itu";
 
   const roster = resolveEffectiveAiJudges(config?.customAiJudges);
@@ -799,6 +834,7 @@ function finalizeAiOutput(parsed, { comment, nickname, username, gender, honorif
     : (calc.verdictId === "roast_bubar" || calc.verdictId === "garing" ? 1 : 0);
 
   return {
+    isJoke,
     setup,
     punchline,
     judges,

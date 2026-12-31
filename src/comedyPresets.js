@@ -523,6 +523,83 @@ export const VERDICT_META = {
   }
 };
 
+function capFirst(s = "") {
+  const str = String(s || "").trim();
+  return str ? str.charAt(0).toUpperCase() + str.slice(1) : "";
+}
+
+function formatSetupPunctuation(setup = "", isQuestion = false) {
+  let s = String(setup || "").replace(/\s+/g, " ").trim();
+  if (!s) return "";
+  s = capFirst(s);
+  if (isQuestion) {
+    return `${s.replace(/[.,!?;:\s]+$/, "")}?`;
+  }
+  if (/[?!]$/.test(s) || /\.\.\.$/.test(s)) return s;
+  return `${s.replace(/[,;:\s.]+$/, "")}...`;
+}
+
+function formatPunchlinePunctuation(punchline = "") {
+  let p = String(punchline || "").replace(/\s+/g, " ").trim();
+  if (!p) return "";
+  p = capFirst(p);
+  if (/[?!]$/.test(p)) return p;
+  return `${p.replace(/[,;:\s.]+$/, "")}!`;
+}
+
+// Fast 0ms Smart Indonesian Joke / Pantun / Tebak-Tebakan / Twist Classifier (for Auto-Filter onlyJokesMode!)
+export function classifyIncomingJokeHeuristic(rawText = "") {
+  const clean = String(rawText || "").replace(/\s+/g, " ").trim();
+  if (!clean) return { isJoke: false, reason: "kosong" };
+
+  // Strip emojis/punctuation to inspect actual alphanumeric words
+  const alphaOnly = clean.replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+  const low = alphaOnly.toLowerCase();
+  const words = low.split(" ").filter(Boolean);
+
+  // Pure emojis / symbols / single ultra-short word
+  if (words.length === 0 || low.length < 4) {
+    return { isJoke: false, reason: "terlalu singkat / emoji saja" };
+  }
+
+  // Obvious non-joke greetings, attendance check-ins, mic checks, chat reactions, follow requests
+  const nonJokeExactRe = /^(?:halo+|hai+|hey+|hi+|p+|pp+|tes+|test+|cek(?:\s+sound)?|hadir+|absen+|nyimak+|ikut+|join+|next+|gas+|mantap+|keren+|gokil+|lucu+|ngakak+|wkwk+|haha+|hihi+|hehe+|bang+|kak+|min+|bro+|sis+|mas+|mbak+|om+|tante+|salam+|assalamualaikum|pagi+|siang+|sore+|malam+|selamat\s+(?:pagi|siang|sore|malam)|follback|folback|spill|info+|apa\s+kabar|lagi\s+apa|dari\s+mana|orang\s+mana)$/i;
+  if (nonJokeExactRe.test(low)) {
+    return { isJoke: false, reason: "sapaan / reaksi singkat" };
+  }
+
+  const nonJokePhraseRe = /^(?:(?:halo+|hai+|hey+|assalamualaikum|salam|absen|hadir|nyimak|cek\s+sound|salam\s+kenal|permisi|punten|selamat\s+(?:pagi|siang|sore|malam))(?:\s+(?:bang|kak|bro|min|mas|mbak|gan|om|semua|semuanya|guys|gaes|dari|di|kota|medan|jakarta|bandung|surabaya|jogja|bali|makassar|palembang|bekasi|depok|tangerang|bogor|semarang|malang|solo|lampung|riau|aceh|papua|kalimantan|sulawesi|jawa|sumatra|hadir|absen|nyimak|ya|dong|nih|nihh|kakak|abang|bos|cu[yk]))*)$/i;
+  if (nonJokePhraseRe.test(low)) {
+    return { isJoke: false, reason: "sapaan / absen daerah" };
+  }
+
+  if (/^(?:absen|hadir|salam)\s+(?:dari|dr|di)\s+/i.test(low) && words.length <= 6 && !/[?,]/.test(clean)) {
+    return { isJoke: false, reason: "absen daerah" };
+  }
+  if (/^(?:bang|kak|min|mas|bro)\s+(?:sapa|baca|follback|folback|spill|nama|asal|tinggal|umur|game\s+apa|apk\s+apa|pakai\s+apa|pake\s+apa|link|cara\s+main)/i.test(low) && words.length <= 8) {
+    return { isJoke: false, reason: "pertanyaan obrolan biasa" };
+  }
+
+  // Positive signals: Pantun, Tebak-Tebakan, Twist, Question-Answer, Comma split, or multi-word comedy setup
+  const hasRiddleSignal = /\?|([a-z]+)[,\s]+\1\s+apa|\b(?:kenapa|mengapa|knp|apa\s+bedanya|apa\s+persamaannya|hewan\s+apa|buah\s+apa|ikan\s+apa|kota\s+apa|negara\s+apa|sayur\s+apa|artis\s+apa|benda\s+apa|makanan\s+apa|minuman\s+apa|pintu\s+apa|sapi\s+apa|ayam\s+apa|kucing\s+apa|kuda\s+apa|burung\s+apa|ikan\s+hiu|jalan[\s-]jalan\s+ke|buah\s+duku|buah\s+mangga|beli\s+\w+\s+di|makan\s+\w+\s+sama|cakep|jawabannya|jawab:|kayak\s+|seperti\s+|ibarat\s+|eh\s+ternyata|padahal\s+|tapi\s+malah|ujung[\s-]ujungnya|beda(?:nya)?)\b/i.test(clean);
+  if (hasRiddleSignal) {
+    return { isJoke: true, reason: "pola komedi / pantun / tebak-tebakan" };
+  }
+
+  // Comma-separated 2-clause text (e.g. short pantun/gombalan)
+  const commaIdx = clean.indexOf(",");
+  if (commaIdx >= 5 && commaIdx <= clean.length - 5 && words.length >= 4) {
+    return { isJoke: true, reason: "kalimat 2 klausa / pantun" };
+  }
+
+  // Short casual chat (< 4 words without any comedy pattern) -> likely non-joke chatter
+  if (words.length < 4) {
+    return { isJoke: false, reason: "komentar terlalu singkat (bukan jokes)" };
+  }
+
+  return { isJoke: true, reason: "cerita / one-liner komedi" };
+}
+
 export function splitJokeSetupPunchline(rawText = "") {
   const clean = String(rawText || "").replace(/\s+/g, " ").trim();
   if (!clean) return { setup: "...", punchline: "" };
@@ -530,34 +607,57 @@ export function splitJokeSetupPunchline(rawText = "") {
   // 1) Explicit question mark split (classic Indonesian tebak-tebakan!)
   const qIdx = clean.indexOf("?");
   if (qIdx >= 4 && qIdx < clean.length - 2) {
-    const setup = clean.slice(0, qIdx + 1).trim();
-    const punchline = clean.slice(qIdx + 1).replace(/^[\s\-–—:.,!]+/, "").trim();
-    if (punchline.length >= 2) return { setup, punchline };
+    const setup = formatSetupPunctuation(clean.slice(0, qIdx + 1), true);
+    const punchRaw = clean.slice(qIdx + 1).replace(/^[\s\-–—:.,!]+/, "").trim();
+    if (punchRaw.length >= 2) {
+      return { setup, punchline: formatPunchlinePunctuation(punchRaw) };
+    }
   }
 
-  // 2) Explicit separator: " / ", " — ", " - ", "...", " jawab: ", " jawabannya ", " karena "
+  // 2) Explicit separator: " / ", " — ", " - ", "...", " jawab: ", " jawabannya "
   const sepMatch = clean.match(/^(.{6,}?)(?:\s*(?:\/|—|–|\.\.\.|jawab(?:annya)?\s*[:\-]?)\s*)(.{2,})$/i);
   if (sepMatch) {
-    return { setup: sepMatch[1].trim(), punchline: sepMatch[2].trim() };
+    const isQ = /\b(?:apa|kenapa|mengapa|knp|siapa|dimana|gimana|bagaimana)\b/i.test(sepMatch[1]);
+    return {
+      setup: formatSetupPunctuation(sepMatch[1], isQ),
+      punchline: formatPunchlinePunctuation(sepMatch[2])
+    };
   }
 
-  // 3) Sentence boundary split (period or exclamation between 2 distinct sentences)
-  const sentMatch = clean.match(/^(.{8,}?[.!])\s+(.{3,})$/);
+  // 3) Sentence boundary split (period or exclamation in the middle of the sentence)
+  const sentMatch = clean.match(/^(.{6,}?[.!])\s+(.{3,})$/);
   if (sentMatch) {
-    return { setup: sentMatch[1].trim(), punchline: sentMatch[2].trim() };
+    return {
+      setup: formatSetupPunctuation(sentMatch[1], /\?$/.test(sentMatch[1])),
+      punchline: formatPunchlinePunctuation(sentMatch[2])
+    };
   }
 
-  // 4) Unpunctuated Indonesian classic tebak-tebakan pattern:
+  // 4) Pantun / Gombal / Comma-separated split (e.g. "ikan hiu makan tomat, i love you so much...")
+  const commaIdx = clean.indexOf(",");
+  if (commaIdx >= 6 && commaIdx <= clean.length - 4) {
+    const before = clean.slice(0, commaIdx).trim();
+    const after = clean.slice(commaIdx + 1).replace(/^[\s\-–—:.,!]+/, "").trim();
+    // Avoid splitting on just "Mangga, mangga apa..." (repeated first word is a riddle intro, handled in step 5!)
+    const isRiddleRepeatComma = /^([a-zA-Z]+)$/.test(before) && after.toLowerCase().startsWith(before.toLowerCase());
+    if (!isRiddleRepeatComma && before.split(/\s+/).length >= 2 && after.length >= 3) {
+      const isQ = /\b(?:apa|kenapa|mengapa|knp|siapa)\b/i.test(before);
+      return {
+        setup: formatSetupPunctuation(before, isQ),
+        punchline: formatPunchlinePunctuation(after)
+      };
+    }
+  }
+
+  // 5) Unpunctuated Indonesian classic tebak-tebakan pattern:
   //    e.g. "mangga mangga apa yang bisa berenang manggabai" ->
   //    setup: "Mangga, mangga apa yang bisa berenang?", punchline: "Manggabai!"
-  const capFirst = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
   const punRepeatMatch = clean.match(/^([a-zA-Z]+)[,\s]+\1\s+(apa(?:\s+yang|\s+yg)?\s+.+)$/i);
   if (punRepeatMatch) {
     const subject = punRepeatMatch[1];
     const subjectLow = subject.toLowerCase();
     const stem = subjectLow.slice(0, Math.max(3, Math.min(5, subjectLow.length - 1)));
     const restWords = punRepeatMatch[2].split(/\s+/).filter(Boolean);
-    // Find the answer starting at the last 1-3 words where the answer puns on the repeated subject
     for (let cut = restWords.length - 1; cut >= Math.max(2, restWords.length - 3); cut--) {
       const candidate = restWords.slice(cut).join(" ");
       const firstAnsLow = restWords[cut].toLowerCase().replace(/[^a-z]/g, "");
@@ -566,22 +666,32 @@ export function splitJokeSetupPunchline(rawText = "") {
         if (qBody.split(/\s+/).length >= 2) {
           return {
             setup: `${capFirst(subject)}, ${subjectLow} ${qBody}?`,
-            punchline: `${capFirst(candidate.replace(/[.!?]+$/, ""))}!`
+            punchline: formatPunchlinePunctuation(candidate)
           };
         }
       }
     }
   }
 
-  // 5) Unpunctuated "kenapa ... karena ..." or "apa bedanya ... kalau ..." riddle pattern
+  // 6) Unpunctuated "kenapa ... karena ..." riddle pattern
   const kenapaMatch = clean.match(/^((?:kenapa|mengapa|knp)\s+.{5,}?)\s+((?:karena|krn|soalnya|sebab)\s+.{3,})$/i);
   if (kenapaMatch) {
-    const q = kenapaMatch[1].replace(/[?!.,]+$/, "").trim();
-    const a = kenapaMatch[2].trim();
-    return { setup: `${capFirst(q)}?`, punchline: capFirst(a) };
+    return {
+      setup: formatSetupPunctuation(kenapaMatch[1], true),
+      punchline: formatPunchlinePunctuation(kenapaMatch[2])
+    };
   }
 
-  // 6) NEVER blindly chop a one-liner or short story in the middle by character/word count!
-  //    Return the entire sentence cleanly as setup with empty punchline.
-  return { setup: clean, punchline: "" };
+  // 7) Unpunctuated Premis & Twist pattern:
+  //    e.g. "gajian cuma numpang lewat doang kayak mantan minta balikan"
+  const twistMatch = clean.match(/^(.{10,}?)\s+((?:kayak|kaya|seperti|ibarat|eh\s+ternyata|ternyata|padahal|tapi\s+malah|ujung[\s-]ujungnya|tau[\s-]tau)\s+.{4,})$/i);
+  if (twistMatch) {
+    return {
+      setup: formatSetupPunctuation(twistMatch[1], false),
+      punchline: formatPunchlinePunctuation(twistMatch[2])
+    };
+  }
+
+  // 8) NEVER blindly chop a one-liner or short story in the middle by character/word count!
+  return { setup: capFirst(clean), punchline: "" };
 }

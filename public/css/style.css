@@ -1847,3 +1847,48 @@ body.obs-mode .judge-context-chip {
   background: rgba(255, 255, 255, 0.035);
   border: 1px solid rgba(56, 189, 248, 0.25);
 }
+
+/* Punchline Pop-Up Comedy Beat Animation */
+.punchline-pop {
+  animation: punchlinePopIn 0.36s cubic-bezier(0.22, 1.35, 0.36, 1) both;
+}
+@keyframes punchlinePopIn {
+  0% { opacity: 0; transform: translateY(12px) scale(0.88); }
+  70% { opacity: 1; transform: translateY(-2px) scale(1.03); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Live Reminder Ticker Badge near Stage Comment Area (Visible on Stage & ?obs=1) */
+.joke-cta-ticker {
+  width: min(560px, 92%);
+  margin: 4px auto 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  background: rgba(10, 6, 22, 0.72);
+  color: #fef08a;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-align: center;
+  overflow: hidden;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
+}
+.joke-cta-ticker.hidden { display: none !important; }
+body.hud-hidden:not(.obs-mode) #joke-cta-ticker { opacity: 0; }
+.cta-marquee-track {
+  white-space: nowrap;
+  display: inline-block;
+  animation: ctaSlowScroll 18s linear infinite;
+}
+@keyframes ctaSlowScroll {
+  0% { transform: translateX(12%); }
+  100% { transform: translateX(-32%); }
+}
+body.obs-mode .joke-cta-ticker {
+  width: 92cqw;
+  padding: 1.1cqw 2.2cqw;
+  font-size: 2.2cqw;
+  border-width: 0.25cqw;
+  background: rgba(10, 6, 22, 0.8);
+}

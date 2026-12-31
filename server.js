@@ -35,6 +35,7 @@ import {
   JUDGE_EXPRESSION_BUTTONS,
   GIFT_COIN_TIERS,
   AUDIO_EVENT_SLOTS,
+  classifyIncomingJokeHeuristic,
   resolveGiftCoinTier,
   mapScoreToJudgeExpression
 } from "./src/comedyPresets.js";
@@ -77,7 +78,7 @@ const CERT_IP_META_PATH = path.join(CERTS_DIR, "san-ip.txt");
 const UPLOAD_AUDIO_DIR = IS_WRITABLE_ROOT
   ? BUNDLED_AUDIO_DIR
   : path.join(DATA_DIR, "uploads", "audio");
-const SERVER_BUILD_ID = `jokes-receh-v8.28-${Date.now().toString(36)}`;
+const SERVER_BUILD_ID = `jokes-receh-v8.29-${Date.now().toString(36)}`;
 
 // Process-level crash shields so a viral crowd / transient network glitch NEVER kills the LIVE server!
 process.on("unhandledRejection", (reason) => {
@@ -127,6 +128,7 @@ const DEFAULT_CONFIG = {
   adminMicSensitivity: 1.4,
   showLiveTelemetry: true,  // Clean compact date/clock + audio visualizer inside top bar
   showLiveActivityFeed: true, // Anti-Reproduced LIVE Proof: Real-time scrolling TikTok Chat/Like/Gift feed on stage!
+  onlyJokesMode: true, // Auto-Filter Default ON: Only accept Jokes / Pantun / Tebak-Tebakan (auto-skip plain greetings!)
   desktopMonitorVoiceWithObs: false, // Anti-Echo: Mute Desktop WebRTC playback when OBS ?obs=1 already plays it on PC!
   obsUiLayout: {
     topBanner: { scale: 1, x: 0, y: 0 },
@@ -198,7 +200,14 @@ function loadConfig() {
   try {
     if (fs.existsSync(CONFIG_PATH)) {
       const raw = fs.readFileSync(CONFIG_PATH, "utf-8").replace(/^\uFEFF/, "");
-      return { ...DEFAULT_CONFIG, ...JSON.parse(raw) };
+      const merged = { ...DEFAULT_CONFIG, ...JSON.parse(raw) };
+      // Never lose Env API keys if config.json had empty strings!
+      if (!merged.elevenlabsApiKey && process.env.ELEVENLABS_API_KEY) merged.elevenlabsApiKey = process.env.ELEVENLABS_API_KEY;
+      if (!merged.geminiApiKey && process.env.GEMINI_API_KEY) merged.geminiApiKey = process.env.GEMINI_API_KEY;
+      if (!merged.groqApiKey && process.env.GROQ_API_KEY) merged.groqApiKey = process.env.GROQ_API_KEY;
+      if (!merged.openaiApiKey && process.env.OPENAI_API_KEY) merged.openaiApiKey = process.env.OPENAI_API_KEY;
+      if (!merged.eulerApiKey && process.env.EULER_API_KEY) merged.eulerApiKey = process.env.EULER_API_KEY;
+      return merged;
     }
   } catch (err) {
     console.warn("Gagal membaca config.json, memakai default:", err.message);
@@ -583,6 +592,17 @@ function getMobileWatcherCount() {
 
 function getSafePublicConfig() {
   const safe = { ...appConfig };
+  const rawElKey = String(appConfig.elevenlabsApiKey || "").trim();
+  safe.hasElevenLabsKey = Boolean(rawElKey);
+  safe.elevenlabsKeyHint = rawElKey.length >= 8
+    ? `${rawElKey.slice(0, 4)}...${rawElKey.slice(-4)}`
+    : (rawElKey ? "****" : "");
+  delete safe.elevenlabsApiKey;
+  delete safe.geminiApiKey;
+  delete safe.groqApiKey;
+  delete safe.openaiApiKey;
+  delete safe.eulerApiKey;
+  delete safe.tiktokSessionId;
   delete safe.cloudflareTunnelToken;
   return safe;
 }
@@ -799,6 +819,16 @@ async function processNextContestant() {
   }
 
   if (!stageState.current || stageState.current.id !== next.id) return;
+
+  // LLM-verified Only-Jokes Auto-Filter: if AI confirmed isJoke === false & viewer has no Gift VIP, skip cleanly without wasting stage time!
+  if (appConfig.onlyJokesMode !== false && evaluation && evaluation.isJoke === false && !next.giftCoins && !next.isVip) {
+    pushLog("filter", `[Auto-Skip Non-Joke] @${next.username}: "${next.comment.slice(0, 48)}"`);
+    stageState.current = null;
+    stageState.phase = "idle";
+    broadcastStageSnapshot(false);
+    setTimeout(() => processNextContestant(), 80);
+    return;
+  }
 
   next.evaluation = evaluation;
   if (!next.genderConfident && (evaluation.gender === "male" || evaluation.gender === "female")) {
@@ -1049,6 +1079,29 @@ function enqueueViewer({
     }
     broadcastStageSnapshot(false);
     return { blocked: true, reason };
+  }
+
+  // AUTO-FILTER "HANYA TERIMA JOKES / PANTUN" (onlyJokesMode: default ON!)
+  // Auto-skips plain greetings ("halo bang", "absen dari medan", "p", emoji) WITHOUT locking the user!
+  if (appConfig.onlyJokesMode !== false) {
+    const jokeCheck = classifyIncomingJokeHeuristic(cleanComment);
+    if (!jokeCheck.isJoke) {
+      if (banked && banked.coins > 0) {
+        // VIP Gift Exception: keep their banked coins intact and show a friendly live prompt!
+        io.emit("gift_need_comment", {
+          username: cleanUser,
+          nickname: String(nickname || cleanUser).trim(),
+          totalCoins: banked.coins,
+          message: `Ketik tebak-tebakan atau pantunmu @${cleanUser} untuk pakai privilege Gift (${banked.coins} Koin) & naik panggung!`
+        });
+        pushLog("filter", `[VIP Reminder] @${cleanUser} kirim sapaan biasa — diingatkan ketik jokes/pantun.`);
+        return { skippedNonJoke: true, vipReminded: true, reason: jokeCheck.reason };
+      }
+      if (!priority && !isVip) {
+        pushLog("filter", `[Auto-Skip Sapaan] @${cleanUser}: "${cleanComment.slice(0, 42)}" (${jokeCheck.reason})`);
+        return { skippedNonJoke: true, reason: jokeCheck.reason };
+      }
+    }
   }
 
   const gRes = gender === "male" || gender === "female"

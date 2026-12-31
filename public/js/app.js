@@ -208,6 +208,7 @@ function setAppScreen(nextScreen) {
   $("ingame-corner-right")?.classList.toggle("hidden", inMenu || IS_OBS || Boolean(DEBUG_POSE));
   $("host-queue-drawer")?.classList.toggle("hidden", inMenu || IS_OBS || Boolean(DEBUG_POSE));
   $("live-proof-feed")?.classList.toggle("hidden", inMenu || Boolean(DEBUG_POSE) || appConfig.showLiveActivityFeed === false);
+  $("joke-cta-ticker")?.classList.toggle("hidden", inMenu || Boolean(DEBUG_POSE));
   $("pc-host-dock")?.classList.toggle("hidden", inMenu || IS_OBS || Boolean(DEBUG_POSE));
   $("stage-hud-top")?.classList.toggle("hidden", inMenu);
   if (inMenu) document.body.classList.remove("hud-hidden");
@@ -853,7 +854,9 @@ function applyMasterShowCue(cue = {}) {
     if (jokePunchlineEl) {
       jokePunchlineEl.textContent = `👉 "${cue.punchText || ""}"`;
       setResponsiveTextClass(jokePunchlineEl, cue.punchText || "");
-      jokePunchlineEl.classList.remove("hidden");
+      jokePunchlineEl.classList.remove("hidden", "punchline-pop");
+      void jokePunchlineEl.offsetWidth;
+      jokePunchlineEl.classList.add("punchline-pop");
     }
     stage.contestant?.setMode("punchline", "laugh");
   } else if (t === "punch_end") {
@@ -1063,13 +1066,13 @@ async function runContestantPerformance({ contestant, evaluation, awaitManual = 
   }
   if (aborted()) return;
 
-  // 3) VACUUM PAUSE (~0.95s comedic beat!) + 4) PUNCHLINE
+  // 3) VACUUM PAUSE (1.0s dramatic comedic beat!) + 4) PUNCHLINE (Pop-up + separate emphatic TTS!)
   if (punchText) {
     audio.setVacuumSilence(true);
     stage.contestant?.setMode("vacuum_pause", "friendly");
     emitShowCue({ type: "vacuum_pause" });
     emitContestantAnim({ isComedianSpeaking: false, mode: "vacuum_pause", emotion: "friendly", amp: 0 });
-    await sleep(950, token);
+    await sleep(1000, token);
     audio.setVacuumSilence(false);
     if (aborted()) return;
 
@@ -1082,7 +1085,9 @@ async function runContestantPerformance({ contestant, evaluation, awaitManual = 
       if (jokePunchlineEl) {
         jokePunchlineEl.textContent = `👉 "${punchText}"`;
         setResponsiveTextClass(jokePunchlineEl, punchText);
-        jokePunchlineEl.classList.remove("hidden");
+        jokePunchlineEl.classList.remove("hidden", "punchline-pop");
+        void jokePunchlineEl.offsetWidth;
+        jokePunchlineEl.classList.add("punchline-pop");
       }
       stage.contestant?.setMode("punchline", "laugh");
       emitShowCue({ type: "punch_start", punchText, shot: punchShot });
@@ -1690,7 +1695,13 @@ function syncSettingsControlsFromConfig() {
   if ($("chk-show-username")) $("chk-show-username").checked = appConfig.showViewerUsername !== false;
   if ($("chk-show-banner")) $("chk-show-banner").checked = appConfig.showTopBanner !== false;
   if ($("chk-show-telemetry")) $("chk-show-telemetry").checked = appConfig.showLiveTelemetry !== false;
+  if ($("chk-only-jokes-mode")) $("chk-only-jokes-mode").checked = appConfig.onlyJokesMode !== false;
   if ($("chk-show-activity-feed")) $("chk-show-activity-feed").checked = appConfig.showLiveActivityFeed !== false;
+  if ($("inp-el-apikey")) {
+    $("inp-el-apikey").placeholder = appConfig.hasElevenLabsKey
+      ? `🔑 Key aktif tersimpan (${appConfig.elevenlabsKeyHint || "****"}) — tempel baru jika ingin ganti...`
+      : "Tempel ElevenLabs API Key baru (tersimpan otomatis di Desktop ini)...";
+  }
   syncObsLayoutEditorControls();
 
   if ($("inp-tiktok-user") && document.activeElement !== $("inp-tiktok-user")) {
@@ -2276,21 +2287,30 @@ function bindAllSpaUiControls() {
     const apiKey = $("inp-el-apikey")?.value.trim() || "";
     const msgEl = $("el-key-msg");
     if (msgEl) msgEl.textContent = "⏳ Menyimpan API key & mengecek saldo...";
+    try {
+      if (apiKey) localStorage.setItem("pjr_host_el_key", apiKey);
+      else localStorage.removeItem("pjr_host_el_key");
+    } catch (_) {}
     const res = await fetch("/api/elevenlabs/update-key", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ apiKey })
     }).then((r) => r.json()).catch(() => ({ ok: false }));
     if (res.credits) renderElevenLabsCredits(res.credits);
-    if (msgEl) msgEl.textContent = res.credits?.ok ? "✅ API Key aktif & saldo diperbarui live!" : "ℹ️ Disimpan (cek key jika masih offline).";
+    if (msgEl) {
+      msgEl.textContent = res.credits?.ok
+        ? "✅ API Key aktif & tersimpan permanen di Desktop ini (anti-hilang saat refresh/restart)!"
+        : (apiKey ? "⚠️ Disimpan lokal, tapi ElevenLabs menolak key (cek kuota/key valid)." : "ℹ️ API Key dihapus (Mode Gratis aktif).");
+    }
     if ($("inp-el-apikey")) $("inp-el-apikey").value = "";
   });
 
-  // --- DISPLAY PREFS ---
+  // --- DISPLAY & MODERATION PREFS ---
   $("chk-show-avatar")?.addEventListener("change", (e) => saveConfigPatch({ showViewerAvatar: e.target.checked }));
   $("chk-show-username")?.addEventListener("change", (e) => saveConfigPatch({ showViewerUsername: e.target.checked }));
   $("chk-show-banner")?.addEventListener("change", (e) => saveConfigPatch({ showTopBanner: e.target.checked }));
   $("chk-show-telemetry")?.addEventListener("change", (e) => saveConfigPatch({ showLiveTelemetry: e.target.checked }));
+  $("chk-only-jokes-mode")?.addEventListener("change", (e) => saveConfigPatch({ onlyJokesMode: e.target.checked }));
   $("chk-show-activity-feed")?.addEventListener("change", (e) => {
     saveConfigPatch({ showLiveActivityFeed: e.target.checked });
     renderLiveProofFeed();
@@ -2566,7 +2586,23 @@ function connectSocketIO() {
     syncMirrorMute();
     updateStatsUI(p.stage || {});
     if (p.room) syncRoomToStage(p.room);
-    if (!IS_OBS && !DEBUG_POSE) scheduleElevenLabsCreditsRefresh(150);
+    if (!IS_OBS && !DEBUG_POSE) {
+      // Auto-restore Host's ElevenLabs API Key from Desktop localStorage if cloud server restarted/redeployed!
+      let savedElKey = "";
+      try { savedElKey = String(localStorage.getItem("pjr_host_el_key") || "").trim(); } catch (_) {}
+      if (!p.config?.hasElevenLabsKey && savedElKey) {
+        fetch("/api/elevenlabs/update-key", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ apiKey: savedElKey })
+        })
+          .then((r) => r.json())
+          .then((res) => { if (res?.credits) renderElevenLabsCredits(res.credits); })
+          .catch(() => {});
+      } else {
+        scheduleElevenLabsCreditsRefresh(150);
+      }
+    }
     if (Array.isArray(p.recentLiveActivity)) {
       liveProofFeedBuffer.length = 0;
       for (const act of p.recentLiveActivity) liveProofFeedBuffer.push(act);
@@ -2588,6 +2624,13 @@ function connectSocketIO() {
 
   socket.on("live_activity", (item) => pushLiveProofItem(item));
   socket.on("likes_update", ({ totalLikes }) => updateLiveProofStats({ totalLikes }));
+  socket.on("gift_need_comment", (g) => {
+    if (!g) return;
+    showGiftToast({
+      title: `💎 Terima Kasih Gift-nya @${g.username || g.nickname || "VIP"}!`,
+      subtitle: g.message || `Ketik tebak-tebakan atau pantunmu @${g.username || ""} untuk naik panggung!`
+    });
+  });
   socket.on("elevenlabs_credits", (info) => renderElevenLabsCredits(info));
   socket.on("tiktok_status", (st) => {
     if (st) updateLiveProofStats(st);
