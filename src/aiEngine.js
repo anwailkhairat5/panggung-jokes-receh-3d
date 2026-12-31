@@ -119,12 +119,29 @@ function containsBlacklistedCliche(text = "") {
   return CLICHE_BLACKLIST.some((phrase) => low.includes(phrase));
 }
 
-// Strip stage-direction tags from visible subtitle while preserving clean natural text (max 15 words!)
-function cleanSubtitleAndCapWords(text = "", maxWords = 15) {
-  let out = String(text || "")
-    .replace(/\[[^\]]*\]/g, " ")
+// Replace chat-laugh slang ("wkwkwk", "hehehe") with natural spoken laughter
+function banChatLaughSlang(text = "") {
+  return String(text || "")
+    .replace(/\b(?:w+k+w*k+|k+w+k+w*)\b/gi, "Hahahaha")
+    .replace(/\bhe+he+(?:he+)*\b/gi, "Hihihi")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+// Extract leading expression tag (e.g. "[ketawa brutal]", "[ngakak]", "[cekikikan]", "[hela napas berat]")
+function extractLeadingExpressionTag(rawText = "") {
+  const m = String(rawText || "").trim().match(/^(\[[^\]]{2,36}\])\s*/);
+  return m ? m[1] : "";
+}
+
+// Strip stage-direction tags from visible subtitle while preserving clean natural text (max 15 words!)
+function cleanSubtitleAndCapWords(text = "", maxWords = 15) {
+  let out = banChatLaughSlang(
+    String(text || "")
+      .replace(/\[[^\]]*\]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
   for (const phrase of CLICHE_BLACKLIST) {
     const re = new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
     out = out.replace(re, "").replace(/\s{2,}/g, " ").trim();
@@ -138,19 +155,26 @@ function cleanSubtitleAndCapWords(text = "", maxWords = 15) {
   return out;
 }
 
-// Preserve laugh expression tag for TTS (ElevenLabs v3/v4 turns [laughs]/[giggles] into real laughs; standard TTS speaks Hahaha/Hehehe)
-function buildTtsExpressiveLine(cleanLine = "", persona = "receh", score = 7) {
-  if (!cleanLine) return "";
-  if (persona === "receh" && score >= 6) {
-    if (!/\b(wkwk|haha|hehe|bengek)\b/i.test(cleanLine)) {
-      return `[laughs] ${cleanLine}`;
-    }
-    return `[giggles] ${cleanLine}`;
+// Preserve expressive tag for TTS (ElevenLabs v3/v4 translates [ketawa brutal]/[ngakak]/[cekikikan]/[hela napas berat];
+// Free Edge/WebSpeech strips 100% of [...] brackets and speaks natural "BUAHAHAHAHA!" / "Hahahaha!" / "Hihihi!" / "Haaah...")
+function buildTtsExpressiveLine(cleanLine = "", persona = "receh", score = 7, rawTag = "") {
+  const clean = banChatLaughSlang(cleanLine);
+  if (!clean) return "";
+  if (rawTag) {
+    return `${rawTag} ${clean}`;
+  }
+  if (persona === "receh") {
+    if (score >= 9) return `[ketawa brutal] ${clean}`;
+    if (score >= 7) return `[ngakak] ${clean}`;
+    if (score >= 5) return `[cekikikan] ${clean}`;
+  }
+  if (persona === "jutek" && score <= 4) {
+    return `[hela napas berat] ${clean}`;
   }
   if (persona === "absurd" && score >= 7) {
-    return `[giggles] ${cleanLine}`;
+    return `[cekikikan] ${clean}`;
   }
-  return cleanLine;
+  return clean;
 }
 
 export function resetAiCooldowns() {
@@ -214,26 +238,26 @@ function pickFreshLine(candidates = [], recentSet = []) {
 
 function buildPersonaOfflinePool(persona, { call, name, kw1, kw2, score }) {
   if (persona === "receh") {
-    // PERSONA A — Si Receh / Mudah Terhibur (ceria, ketawa lepas, tepuk meja!)
+    // PERSONA A — Si Receh / Mudah Terhibur (ceria, ketawa lepas alami, TANPA wkwkwk/hehehe!)
     if (score >= 8) {
       return [
-        `Wkwkwk aduh ${call} ${name}, soal ${kw1} receh tapi kena banget! Nilai ${score}!`,
-        `Bengek gue dengernya! Pelesetan ${kw2} tadi bikin gue tepuk meja, skor ${score}!`,
-        `Hahaha astaga ${kw1}-nya kepikiran aja, ketawa lepas nih! Langsung ${score}!`,
-        `Wkwkwk sumpah ${kw2} itu simpel tapi ngocok tawa gue! Gas ${score}!`
+        `[ketawa brutal] BUAHAHAHAHA! Aduh ${call} ${name}, soal ${kw1} kena banget! Nilai ${score}!`,
+        `[ngakak] Hahahaha! Pelesetan ${kw2} tadi bikin gue tepuk meja, skor ${score}!`,
+        `[ngakak] Hahahaha! Astaga ${kw1}-nya kepikiran aja, perut gue kram! Langsung ${score}!`,
+        `[ketawa brutal] BUAHAHAHAHA! Sumpah ${kw2} itu simpel tapi ngocok tawa gue! Gas ${score}!`
       ];
     }
     if (score >= 5) {
       return [
-        `Hehehe lucu juga ${call} ${name}, bagian ${kw1} bikin gue cekikikan sendiri! Skor ${score}!`,
-        `Wkwk boleh nih soal ${kw2}, receh santai yang bikin senyum lebar! Nilai ${score}!`,
-        `Haha aduh ${kw1}-nya tipis tapi tetep bikin ketawa kok! Ambil ${score}!`,
-        `Cekikikan dikit dengar ${kw2} tadi, semangat terus ${call} ${name}! Skor ${score}!`
+        `[cekikikan] Hihihi, bisa aja lu ${call} ${name}, bagian ${kw1} bikin nyengir! Skor ${score}!`,
+        `[cekikikan] Hahaha boleh nih soal ${kw2}, receh santai yang bikin senyum lebar! Nilai ${score}!`,
+        `[cekikikan] Hihihi aduh ${kw1}-nya tipis tapi tetep bikin ketawa kok! Ambil ${score}!`,
+        `[ngakak] Hahaha lucu juga dengar ${kw2} tadi, semangat terus ${call} ${name}! Skor ${score}!`
       ];
     }
     return [
-      `Hehehe bentar ${call} ${name}, soal ${kw1} ini agak hening tapi gue hargai usahanya!`,
-      `Haha aduh ${kw2}-nya hampir kena nih, coba lagi ya! Skor ${score} dulu!`
+      `[cekikikan] Hihihi bentar ${call} ${name}, soal ${kw1} agak hening tapi gue hargai usahanya!`,
+      `[cekikikan] Hahaha aduh ${kw2}-nya hampir kena nih, coba lagi ya! Skor ${score} dulu!`
     ];
   }
 
@@ -241,23 +265,23 @@ function buildPersonaOfflinePool(persona, { call, name, kw1, kw2, score }) {
     // PERSONA B — Anak Gaul / Hype Jaksel-Tongkrongan (ramah, santai, ekspresif!)
     if (score >= 8) {
       return [
-        `Jujurly soal ${kw1} ini valid banget sih bro! Langsung skor ${score}!`,
-        `Asli no debat, vibes ${kw2}-nya dapet banget ${call} ${name}! Gas ${score}!`,
-        `Woy gokil, plot twist ${kw1}-nya langsung masuk list tongkrongan! Nilai ${score}!`,
-        `Literally nggak expect bagian ${kw2}, auto hype satu ruangan! Skor ${score}!`
+        `[nada gaul] Gokil bro, soal ${kw1} ini valid abis! Langsung skor ${score}!`,
+        `[nada gaul] Asli no debat, vibes ${kw2}-nya dapet banget ${call} ${name}! Gas ${score}!`,
+        `[nada gaul] Woy gokil, plot twist ${kw1}-nya langsung masuk list tongkrongan! Nilai ${score}!`,
+        `[nada gaul] Literally nggak expect bagian ${kw2}, auto hype satu ruangan! Skor ${score}!`
       ];
     }
     if (score >= 5) {
       return [
-        `Lumayan valid sih bro, bagian ${kw1} bikin nyengir pas nongkrong! Skor ${score}!`,
-        `Vibes ${kw2}-nya dapet dikit lah ${call} ${name}, tinggal poles timing! Nilai ${score}.`,
-        `Jujurly masih relate soal ${kw1}, oke deh gue kasih ${score} ya bro!`,
-        `Santai aja ${call} ${name}, ide ${kw2}-nya unik buat pemanasan panggung! Skor ${score}.`
+        `[nada gaul] Lumayan valid sih bro, bagian ${kw1} bikin nyengir pas nongkrong! Skor ${score}!`,
+        `[nada gaul] Vibes ${kw2}-nya dapet dikit lah ${call} ${name}, tinggal poles timing! Nilai ${score}.`,
+        `[nada gaul] Jujurly masih relate soal ${kw1}, oke deh gue kasih ${score} ya bro!`,
+        `[nada gaul] Santai aja ${call} ${name}, ide ${kw2}-nya unik buat pemanasan panggung! Skor ${score}.`
       ];
     }
     return [
-      `Waduh bro, vibes ${kw1}-nya agak dingin nih di tongkrongan, skor ${score} dulu ya!`,
-      `Jujurly gue udah siap hype pas dengar ${kw2}, eh ternyata nanggung. Nilai ${score}!`
+      `[nada gaul] Waduh bro, vibes ${kw1}-nya agak dingin nih di tongkrongan, skor ${score} dulu ya!`,
+      `[nada gaul] Jujurly gue udah siap hype pas dengar ${kw2}, eh ternyata nanggung. Nilai ${score}!`
     ];
   }
 
@@ -273,39 +297,39 @@ function buildPersonaOfflinePool(persona, { call, name, kw1, kw2, score }) {
     }
     if (score >= 5) {
       return [
-        `Konsep ${kw1} lumayan, cuma eksekusi ${kw2} masih kurang tajam. Skor ${score}.`,
-        `Garing tipis soal ${kw1}, tapi yaudahlah kasihan, saya kasih ${score}.`,
+        `[hela napas berat] Haaah... konsep ${kw1} lumayan, cuma eksekusi ${kw2} masih kurang tajam. Skor ${score}.`,
+        `[hela napas berat] Garing tipis soal ${kw1}, tapi yaudahlah kasihan, saya kasih ${score}.`,
         `Nggak jelek, cuma nasib ${kw2} di joke ini agak ketebak. Nilai ${score}.`,
         `Logika ${kw1}-nya tipis, tapi masih lolos standar saya. Skor ${score}.`
       ];
     }
     return [
-      `Ini jokes soal ${kw1} atau pengumuman kelurahan? Garing, skor ${score}.`,
-      `Kasihan ${kw1} dibawa-bawa buat joke sekering ini, ${call} ${name}. Nilai ${score}.`,
-      `Garing, tapi yaudahlah kasihan... bagian ${kw2} belum masuk punchline. Skor ${score}.`,
-      `Buzzer merah. Jangan salahkan ${kw1} kalau panggung mendadak sunyi.`
+      `[hela napas berat] Haaah... ini jokes soal ${kw1} atau pengumuman kelurahan? Garing, skor ${score}.`,
+      `[hela napas berat] Haaah... kasihan ${kw1} dibawa-bawa buat joke sekering ini, ${call} ${name}. Nilai ${score}.`,
+      `[hela napas berat] Haaah... garing banget sumpah, bagian ${kw2} belum masuk punchline. Skor ${score}.`,
+      `[hela napas berat] Buzzer merah. Jangan salahkan ${kw1} kalau panggung mendadak sunyi.`
     ];
   }
 
   // PERSONA D — Si Absurd / Bapak-Bapak Logat Santai (logika aneh / candaan bapak-bapak!)
   if (score >= 8) {
     return [
-      `Nah ini baru selera bapak-bapak komplek! Soal ${kw1} mantap, skor ${score}!`,
-      `Bisa-bisanya kepikiran ke ${kw2} sih ${call} ${name}? Jenius ngawur, nilai ${score}!`,
-      `Kalau ${kw1} tahu jadi bahan ${kw2}, pasti dia minta royalti! Skor ${score}!`,
+      `[ngakak] Hahahaha! Nah ini baru selera bapak-bapak komplek! Soal ${kw1} mantap, skor ${score}!`,
+      `[cekikikan] Hihihi, bisa-bisanya kepikiran ke ${kw2} sih ${call} ${name}? Jenius ngawur, nilai ${score}!`,
+      `[ngakak] Hahahaha! Kalau ${kw1} tahu jadi bahan ${kw2}, pasti dia minta royalti! Skor ${score}!`,
       `Secara filosofis, ${kw1} dan ${kw2} tadi menembus dimensi komedi! Nilai ${score}!`
     ];
   }
   if (score >= 5) {
     return [
-      `Bisa-bisanya kepikiran soal ${kw1}... kayak obrolan pos ronda malam! Skor ${score}.`,
+      `[cekikikan] Hihihi, bisa-bisanya kepikiran soal ${kw1}... kayak obrolan pos ronda malam! Skor ${score}.`,
       `Saya jadi merenung, apa salah ${kw1} sampai disandingkan sama ${kw2}? Nilai ${score}.`,
       `Unik juga logika ${kw2} ini, cocok buat ice breaking arisan! Skor ${score}.`,
       `Apakah ${kw1} punya KTP sampai bisa begitu? Lumayan lah, nilai ${score}.`
     ];
   }
   return [
-    `Bahkan ${kw1} di dimensi paralel ikut bingung dengar alasan ${kw2} barusan. Skor ${score}.`,
+    `[hela napas berat] Bahkan ${kw1} di dimensi paralel ikut bingung dengar alasan ${kw2} barusan. Skor ${score}.`,
     `Bentar saya tanya semesta dulu, kenapa ${kw1} harus berakhir segaring ini? Nilai ${score}.`
   ];
 }
@@ -413,8 +437,10 @@ function evaluateOffline({ nickname, username, comment, gender, honorific, isVip
     const scoreJitter = idx === 0 ? (rot % 2 === 0 ? 0.5 : 0) : idx === 1 ? (hasPunWord ? 0.3 : -0.4) : (rot % 2 === 0 ? 0.8 : -0.5);
     const score = adjustScoreByCustomPersonality(clampScore(quality + bias + scoreJitter), spec.customPersonality);
     const pool = buildPersonaOfflinePool(pKey, { call, name, kw1, kw2, score });
+    const pickedRaw = pickFreshLine(pool, [...recentJudgeLines, ...pickedThisTurn]);
+    const rawTag = extractLeadingExpressionTag(pickedRaw);
     const rawLine = applyCustomPersonalityOffline(
-      pickFreshLine(pool, [...recentJudgeLines, ...pickedThisTurn]),
+      pickedRaw,
       spec.customPersonality,
       { call, name, kw1, score }
     );
@@ -431,7 +457,7 @@ function evaluateOffline({ nickname, username, comment, gender, honorific, isVip
       reaction,
       buzzer,
       comment: cleanLine,
-      ttsText: buildTtsExpressiveLine(cleanLine, pKey, score)
+      ttsText: buildTtsExpressiveLine(cleanLine, pKey, score, rawTag)
     };
   });
 
@@ -475,10 +501,10 @@ function getPersonaPromptSpec(persona, judgeName, idx, angle, lang) {
   }
 
   const map = {
-    receh: `${idx + 1}. ${judgeName} (index ${idx}, PERSONA A — SI RECEH / MUDAH TERHIBUR): Sangat gampang ketawa ngakak mendengar jokes receh, ceria, tepuk meja. WAJIB sisipkan tawa alami ("Wkwkwk", "Bengek gue", "Hahaha") dan ekspresi senang. JANGAN jutek! Sudut pandang: "${angle}".`,
-    gaul: `${idx + 1}. ${judgeName} (index ${idx}, PERSONA B — ANAK GAUL / HYPE JAKSEL-TONGKRONGAN): Ramah, santai, ekspresif, pakai bahasa gaul kekinian ("Jujurly valid banget bro", "Vibes-nya dapet", "Asli no debat"). JANGAN jutek! Sudut pandang: "${angle}".`,
-    jutek: `${idx + 1}. ${judgeName} (index ${idx}, PERSONA C — JURI JUTEK / SARKAS / DEADPAN): Dingin, susah ketawa, sok kritis, sindiran singkat cerdas tapi tetap lucu dan sopan (contoh nada: "Ini jokes atau pengumuman kelurahan?", "Garing, tapi yaudahlah kasihan..."). Sudut pandang: "${angle}".`,
-    absurd: `${idx + 1}. ${judgeName} (index ${idx}, PERSONA D — SI ABSURD / BAPAK-BAPAK SANTAI): Suka menanggapi jokes dengan logika aneh, teori konyol, atau candaan santai bapak-bapak ("Nah ini baru selera bapak-bapak komplek!", "Bisa-bisanya kepikiran ke situ..."). Sudut pandang: "${angle}".`
+    receh: `${idx + 1}. ${judgeName} (index ${idx}, PERSONA A — SI RECEH / MUDAH TERHIBUR): Sangat gampang ketawa ngakak mendengar jokes receh, ceria, tepuk meja. WAJIB pakai format ekspresi tawa alami seperti "[ketawa brutal] BUAHAHAHAHA!", "[ngakak] Hahahaha! Aduh perut gue sakit!", atau "[cekikikan] Hihihi, bisa aja lu!". DILARANG KERAS menulis "wkwkwk" atau "hehehe"! JANGAN jutek! Sudut pandang: "${angle}".`,
+    gaul: `${idx + 1}. ${judgeName} (index ${idx}, PERSONA B — ANAK GAUL / HYPE JAKSEL-TONGKRONGAN): Ramah, santai, ekspresif, boleh awali dengan "[nada gaul]" lalu kalimat tongkrongan ("Gokil bro, valid abis!", "Vibes-nya dapet", "Asli no debat"). JANGAN jutek! Sudut pandang: "${angle}".`,
+    jutek: `${idx + 1}. ${judgeName} (index ${idx}, PERSONA C — JURI JUTEK / SARKAS / DEADPAN): Dingin, susah ketawa, sok kritis, boleh awali dengan "[hela napas berat] Haaah... garing banget sumpah." atau sindiran singkat cerdas tapi sopan. Sudut pandang: "${angle}".`,
+    absurd: `${idx + 1}. ${judgeName} (index ${idx}, PERSONA D — SI ABSURD / BAPAK-BAPAK SANTAI): Suka menanggapi jokes dengan logika aneh, teori konyol, atau candaan santai bapak-bapak (boleh pakai "[cekikikan] Hihihi..." atau "[ngakak] Hahahaha!"). Sudut pandang: "${angle}".`
   };
   return map[persona] || map.receh;
 }
@@ -516,11 +542,19 @@ ${judgeDirectives}
 
 ATURAN WAJIB (HARUS DITAATI 100%):
 1. DAFTAR KATA TERLARANG (CLICHÉ BLACKLIST — DILARANG KERAS DIPAKAI): ${blacklistText}.
-2. WAJIB NYAMBUNG KE KATA KUNCI JOKES: Setiap juri WAJIB menyebut atau menyindir minimal 1 kata/objek spesifik dari isi jokes penonton (misal kalau jokes tentang kucing, bahas kucing-nya). DILARANG memberi komentar umum!
-3. SINGKAT & PADAT (IRIT KREDIT TTS): Maksimal 1–2 kalimat pendek (MAKSIMAL 12–15 KATA per juri), langsung punchy.
-4. JANGAN tulis tag dalam kurung siku seperti [nada gaul] di dalam teks comment — langsung terapkan nadanya ke pilihan kata dan tawa alami!
-5. 100% aman Community Guidelines TikTok LIVE (tanpa SARA, body shaming, kata kasar/vulgar, judi, atau ajakan transaksi luar).
-6. Pisahkan joke penonton menjadi "setup" dan "punchline" secara natural.`;
+2. DILARANG KERAS MENULIS "wkwkwk", "wkwk", "hehehe", "hehe", ATAU SINGKATAN KETAWA CHAT! Jika juri tertawa atau berekspresi, WAJIB gunakan format ekspresi suara alami seperti:
+   - "[ketawa brutal] BUAHAHAHAHA!"
+   - "[ngakak] Hahahaha! Aduh perut gue sakit!"
+   - "[cekikikan] Hihihi, bisa aja lu!"
+   - "[nada gaul] Gokil bro, valid abis!"
+   - "[hela napas berat] Haaah... garing banget sumpah."
+3. WAJIB NYAMBUNG KE KATA KUNCI JOKES: Setiap juri WAJIB menyebut atau menyindir minimal 1 kata/objek spesifik dari isi jokes penonton (misal kalau jokes tentang kucing, bahas kucing-nya). DILARANG memberi komentar umum!
+4. SINGKAT & PADAT (IRIT KREDIT TTS): Maksimal 1–2 kalimat pendek (MAKSIMAL 12–15 KATA per juri), langsung punchy.
+5. SMART SETUP & PUNCHLINE SPLITTER (WAJIB PRESISI):
+   - DILARANG mengubah, mengganti, atau menambah isi jokes penonton! Pertahankan kata-kata asli pengirim, hanya perbaiki pemenggalan dan tanda baca ("?", ",", "!") agar jeda komedinya pas.
+   - Jika jokes berupa tebak-tebakan (contoh: "mangga mangga apa yang bisa berenang manggabai"), pisahkan secara akurat menjadi setup: "Mangga, mangga apa yang bisa berenang?" dan punchline: "Manggabai!".
+   - Jika jokes berupa cerita pendek / satu kalimat utuh (one-liner) tanpa bagian tanya-jawab, masukkan SELURUH kalimat ke "setup" dan KOSONGKAN "punchline" (""). DILARANG memotong paksa di tengah kalimat!
+6. 100% aman Community Guidelines TikTok LIVE (tanpa SARA, body shaming, kata kasar/vulgar, judi, atau ajakan transaksi luar).`;
 
   const presetNote = preset?.systemHint ? `\nMode Acara Aktif: ${preset.systemHint}` : "";
   const extra = custom ? `\nArahan Tambahan Host: ${custom}` : "";
@@ -693,10 +727,31 @@ async function callOpenAI({ systemPrompt, userPrompt, apiKey, baseUrl, model }) 
   return { parsed: parseJsonLoose(content), source: `openai:${chosen}` };
 }
 
+function resolveVerifiedSplit(originalComment, parsedSetup, parsedPunchline) {
+  const fallback = splitJokeSetupPunchline(originalComment);
+  const s = String(parsedSetup || "").replace(/\s+/g, " ").trim();
+  const hasExplicitPunchField = typeof parsedPunchline === "string";
+  const p = hasExplicitPunchField ? parsedPunchline.replace(/\s+/g, " ").trim() : "";
+  if (!s) return fallback;
+
+  // Verify LLM preserved viewer's original words (did not rewrite/hallucinate a completely different joke)
+  const norm = (str) => String(str || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+  const origTokens = norm(originalComment).split(" ").filter((w) => w.length >= 2);
+  const combinedNorm = norm(`${s} ${p}`);
+  if (origTokens.length >= 2) {
+    let matched = 0;
+    for (const tok of origTokens) {
+      if (combinedNorm.includes(tok)) matched++;
+    }
+    if (matched / origTokens.length < 0.65) {
+      return fallback;
+    }
+  }
+  return { setup: s, punchline: hasExplicitPunchField ? p : fallback.punchline };
+}
+
 function finalizeAiOutput(parsed, { comment, nickname, username, gender, honorific, bonusScore = 0, source, config = {}, keywords = [] }) {
-  const fallbackSplit = splitJokeSetupPunchline(comment);
-  const setup = String(parsed?.setup || fallbackSplit.setup || comment).trim();
-  const punchline = String(parsed?.punchline ?? fallbackSplit.punchline ?? "").trim();
+  const { setup, punchline } = resolveVerifiedSplit(comment, parsed?.setup, parsed?.punchline);
   const kw = keywords[0] || "itu";
 
   const roster = resolveEffectiveAiJudges(config?.customAiJudges);
@@ -712,13 +767,15 @@ function finalizeAiOutput(parsed, { comment, nickname, username, gender, honorif
     if ((pKey === "jutek" && score <= 4) || score <= 3) buzzer = "red";
     if (score >= 9 && buzzer === "none") buzzer = "green";
 
-    const safeCheck = sanitizeAiResult({ reply: String(item.comment || "").trim(), reason: "" });
+    const rawReply = String(item.comment || "").trim();
+    const rawTag = extractLeadingExpressionTag(rawReply);
+    const safeCheck = sanitizeAiResult({ reply: rawReply, reason: "" });
     const stripped = cleanSubtitleAndCapWords(safeCheck?.reply || "", 15);
     const fallbackByPersona = {
-      receh: `Wkwkwk aduh soal ${kw} itu kena banget, skor ${score}!`,
-      gaul: `Jujurly soal ${kw} ini valid banget bro, skor ${score}!`,
-      jutek: `Logika ${kw} barusan tipis banget, skor ${score} dulu.`,
-      absurd: `Bisa-bisanya kepikiran soal ${kw} begitu, skor ${score}!`
+      receh: `Hahahaha! Aduh soal ${kw} itu kena banget, skor ${score}!`,
+      gaul: `Gokil bro, soal ${kw} ini valid abis, skor ${score}!`,
+      jutek: `Haaah... logika ${kw} barusan tipis banget, skor ${score} dulu.`,
+      absurd: `Hihihi, bisa-bisanya kepikiran soal ${kw} begitu, skor ${score}!`
     };
     const commentClean = stripped.length >= 4 ? stripped : (fallbackByPersona[pKey] || fallbackByPersona.receh);
     return {
@@ -729,7 +786,7 @@ function finalizeAiOutput(parsed, { comment, nickname, username, gender, honorif
       reaction,
       buzzer,
       comment: commentClean,
-      ttsText: buildTtsExpressiveLine(commentClean, pKey, score)
+      ttsText: buildTtsExpressiveLine(commentClean, pKey, score, rawTag)
     };
   });
 

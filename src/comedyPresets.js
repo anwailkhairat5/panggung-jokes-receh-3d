@@ -529,42 +529,59 @@ export function splitJokeSetupPunchline(rawText = "") {
 
   // 1) Explicit question mark split (classic Indonesian tebak-tebakan!)
   const qIdx = clean.indexOf("?");
-  if (qIdx >= 4 && qIdx < clean.length - 3) {
+  if (qIdx >= 4 && qIdx < clean.length - 2) {
     const setup = clean.slice(0, qIdx + 1).trim();
     const punchline = clean.slice(qIdx + 1).replace(/^[\s\-–—:.,!]+/, "").trim();
     if (punchline.length >= 2) return { setup, punchline };
   }
 
-  // 2) Explicit separator: " / ", " — ", " - ", "...", " jawab: ", " jawabannya "
-  const sepMatch = clean.match(/^(.{6,}?)(?:\s*(?:\/|—|–|\.\.\.|jawab(?:annya)?\s*[:\-]?)\s*)(.{3,})$/i);
+  // 2) Explicit separator: " / ", " — ", " - ", "...", " jawab: ", " jawabannya ", " karena "
+  const sepMatch = clean.match(/^(.{6,}?)(?:\s*(?:\/|—|–|\.\.\.|jawab(?:annya)?\s*[:\-]?)\s*)(.{2,})$/i);
   if (sepMatch) {
     return { setup: sepMatch[1].trim(), punchline: sepMatch[2].trim() };
   }
 
-  // 3) Sentence boundary split (period or exclamation)
+  // 3) Sentence boundary split (period or exclamation between 2 distinct sentences)
   const sentMatch = clean.match(/^(.{8,}?[.!])\s+(.{3,})$/);
   if (sentMatch) {
     return { setup: sentMatch[1].trim(), punchline: sentMatch[2].trim() };
   }
 
-  // 4) Comma split if reasonably balanced
-  const commaIdx = clean.lastIndexOf(",");
-  if (commaIdx >= 8 && commaIdx <= clean.length - 5) {
-    return {
-      setup: clean.slice(0, commaIdx + 1).trim(),
-      punchline: clean.slice(commaIdx + 1).trim()
-    };
+  // 4) Unpunctuated Indonesian classic tebak-tebakan pattern:
+  //    e.g. "mangga mangga apa yang bisa berenang manggabai" ->
+  //    setup: "Mangga, mangga apa yang bisa berenang?", punchline: "Manggabai!"
+  const capFirst = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
+  const punRepeatMatch = clean.match(/^([a-zA-Z]+)[,\s]+\1\s+(apa(?:\s+yang|\s+yg)?\s+.+)$/i);
+  if (punRepeatMatch) {
+    const subject = punRepeatMatch[1];
+    const subjectLow = subject.toLowerCase();
+    const stem = subjectLow.slice(0, Math.max(3, Math.min(5, subjectLow.length - 1)));
+    const restWords = punRepeatMatch[2].split(/\s+/).filter(Boolean);
+    // Find the answer starting at the last 1-3 words where the answer puns on the repeated subject
+    for (let cut = restWords.length - 1; cut >= Math.max(2, restWords.length - 3); cut--) {
+      const candidate = restWords.slice(cut).join(" ");
+      const firstAnsLow = restWords[cut].toLowerCase().replace(/[^a-z]/g, "");
+      if (firstAnsLow.includes(stem) || firstAnsLow.startsWith(subjectLow.slice(0, 3))) {
+        const qBody = restWords.slice(0, cut).join(" ").replace(/[?!.,]+$/, "");
+        if (qBody.split(/\s+/).length >= 2) {
+          return {
+            setup: `${capFirst(subject)}, ${subjectLow} ${qBody}?`,
+            punchline: `${capFirst(candidate.replace(/[.!?]+$/, ""))}!`
+          };
+        }
+      }
+    }
   }
 
-  // 5) Word midpoint fallback for long single-clause jokes
-  const words = clean.split(" ");
-  if (words.length >= 6) {
-    const mid = Math.ceil(words.length * 0.6);
-    return {
-      setup: words.slice(0, mid).join(" "),
-      punchline: words.slice(mid).join(" ")
-    };
+  // 5) Unpunctuated "kenapa ... karena ..." or "apa bedanya ... kalau ..." riddle pattern
+  const kenapaMatch = clean.match(/^((?:kenapa|mengapa|knp)\s+.{5,}?)\s+((?:karena|krn|soalnya|sebab)\s+.{3,})$/i);
+  if (kenapaMatch) {
+    const q = kenapaMatch[1].replace(/[?!.,]+$/, "").trim();
+    const a = kenapaMatch[2].trim();
+    return { setup: `${capFirst(q)}?`, punchline: capFirst(a) };
   }
 
+  // 6) NEVER blindly chop a one-liner or short story in the middle by character/word count!
+  //    Return the entire sentence cleanly as setup with empty punchline.
   return { setup: clean, punchline: "" };
 }

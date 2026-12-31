@@ -36,32 +36,60 @@ export const AVAILABLE_VOICES = [
   { id: "coral", label: "OpenAI: Coral (Ekspresif)", provider: "openai_tts" }
 ];
 
-// Normalize expression tags like [ngakak], [cekikikan sampe bengek], [laughs], [giggles], [nada gaul], [nada datar sarkas]
-// - ElevenLabs v3/v4: maps laugh tags -> native [laughs] / [giggles], strips Indonesian stage-direction brackets.
-// - Standard TTS (Edge/TikTok/Gemini/OpenAI/Eleven v2): converts laugh tags -> natural spoken "Hahaha"/"Hehehe" & strips ALL brackets!
-export function prepareSpeechText(rawText = "", { lang = "id", allowElevenAudioTags = false } = {}) {
+// Whitelist of official ElevenLabs v3/v4 audio emotion tags (EVERY other bracketed tag is strictly stripped!)
+const ELEVENLABS_ALLOWED_AUDIO_TAGS = new Set([
+  "laughs",
+  "laughs hysterically",
+  "giggles",
+  "chuckles",
+  "sighs",
+  "gasps",
+  "whispers",
+  "snorts",
+  "coughs",
+  "clears throat"
+]);
+
+// TTS Tag Translator & Sanitizer (Guaranteed ZERO raw [...] tags spoken on ANY engine!)
+// - engineType: "elevenlabs_v3" | "elevenlabs_v4" | "elevenlabs_v2" | "edge" | "free" | "webspeech" | "openai" | "gemini"
+export function prepareTextForTTS(rawText = "", engineType = "free", { lang = "id" } = {}) {
   let s = String(rawText || "").replace(/[<>"]/g, "");
-  if (allowElevenAudioTags) {
+  const isElevenNextGen = /eleven(?:labs)?[_\s-]?v[34]/i.test(String(engineType || ""));
+
+  if (isElevenNextGen) {
+    // 1) Translate Indonesian expression tags -> official ElevenLabs emotion tags
     s = s
-      .replace(/\[\s*(ngakak|ketawa(?:\s+lepas)?|laughs?)\s*\]/gi, "[laughs]")
-      .replace(/\[\s*(cekikikan[^\]]*|giggles?|nyengir[^\]]*)\s*\]/gi, "[giggles]")
-      .replace(/\[\s*nada[^\]]*\]/gi, "")
-      .replace(/\[\s*(tepuk meja|datar|sarkas|gaul|santai)[^\]]*\]/gi, "");
+      .replace(/\[\s*(?:ketawa\s+brutal|ngakak\s+brutal|ketawa\s+histeris|laughs?\s+hysterically)[^\]]*\]/gi, "[laughs hysterically]")
+      .replace(/\[\s*(?:ngakak|ketawa(?:\s+lepas)?|tawa[^\]]*|laughs?)\s*\]/gi, "[laughs]")
+      .replace(/\[\s*(?:cekikikan[^\]]*|giggles?|nyengir[^\]]*)\s*\]/gi, "[giggles]")
+      .replace(/\[\s*(?:hela\s+napas[^\]]*|menghela\s+napas[^\]]*|desah[^\]]*|sighs?)\s*\]/gi, "[sighs]")
+      .replace(/\[\s*(?:kaget[^\]]*|terkejut[^\]]*|gasps?)\s*\]/gi, "[gasps]")
+      .replace(/\[\s*(?:berbisik[^\]]*|bisik[^\]]*|whispers?)\s*\]/gi, "[whispers]");
+
+    // 2) Strip ALL non-whitelisted [...] brackets (e.g. [nada gaul], [nada datar sarkas], [tepuk meja])
+    s = s.replace(/\[([^\]]*)\]/g, (_m, inner) => {
+      const key = String(inner || "").trim().toLowerCase();
+      return ELEVENLABS_ALLOWED_AUDIO_TAGS.has(key) ? `[${key}]` : "";
+    });
   } else {
-    s = s
-      .replace(/\[\s*(ngakak|ketawa(?:\s+lepas)?|laughs?)\s*\]/gi, "Hahaha, ")
-      .replace(/\[\s*(cekikikan[^\]]*|giggles?)\s*\]/gi, "Hehehe, ")
-      .replace(/\[[^\]]*\]/g, "");
+    // Free / Edge TTS / Web Speech / ElevenLabs v2 / Flash: Strip 100% of ALL [...] brackets!
+    s = s.replace(/\[.*?\]/g, "");
   }
+
   s = s.replace(/\s+/g, " ").trim();
   return lang === "en" ? polishEnglishTextForSpeech(s) : polishIndonesianTextForSpeech(s);
+}
+
+// Backward-compatible wrapper used internally
+export function prepareSpeechText(rawText = "", { lang = "id", allowElevenAudioTags = false } = {}) {
+  return prepareTextForTTS(rawText, allowElevenAudioTags ? "elevenlabs_v4" : "free", { lang });
 }
 
 function polishIndonesianTextForSpeech(text = "") {
   return String(text)
     .replace(/[<>"]/g, "")
-    .replace(/\bwkwk+\b/gi, "hahaha")
-    .replace(/\bkwkw+\b/gi, "hahaha")
+    .replace(/\b(?:w+k+w*k+|k+w+k+w*)\b/gi, "hahaha")
+    .replace(/\bhe+he+(?:he+)*\b/gi, "hihihi")
     .replace(/\bawkward\b/gi, "canggung")
     .replace(/\bvvip\b/gi, "Vi Vi Ai Pi")
     .replace(/\bvip\b/gi, "Vi Ai Pi")
@@ -311,13 +339,12 @@ async function synthesizeElevenLabs({ text, apiKey, voiceId, modelId = "eleven_v
 
     if (isNextGen) {
       const tag = ELEVENLABS_V3_TAGS[emotion] || "";
-      if (emotion === "laughing") {
-        expressiveText = expressiveText.replace(/^(hahaha+|wkwk+|hehehe+)[!.,\s]*/i, "").trim();
-      }
       if (tag && !expressiveText.startsWith("[")) expressiveText = `${tag}${expressiveText}`;
       const creativeMood = ["angry", "shocked", "laughing", "punchline"].includes(emotion);
       voiceSettings = { stability: creativeMood ? 0.0 : 0.5, similarity_boost: 0.78 };
     } else {
+      // ElevenLabs v2 / Flash MUST strip 100% of [...] tags so they are never read literally!
+      expressiveText = expressiveText.replace(/\[.*?\]/g, "").replace(/\s+/g, " ").trim();
       const base = ELEVENLABS_V2_SETTINGS[emotion] || ELEVENLABS_V2_SETTINGS.friendly;
       voiceSettings = {
         ...base,
@@ -531,10 +558,10 @@ export async function synthesizeSpeech({
   const effectiveLang = (lang === "en" || lang === "id")
     ? lang
     : (config.languageMode === "en" ? "en" : (config.languageMode === "id" ? "id" : detectTextLanguage(text, "id")));
-  const cleanText = prepareSpeechText(text, { lang: effectiveLang, allowElevenAudioTags: false });
+  const cleanText = prepareTextForTTS(text, "free", { lang: effectiveLang });
   const elevenModel = config.elevenlabsModel || "eleven_v4_turbo";
-  const supportsElTags = /eleven_v[34]/i.test(elevenModel);
-  const elevenText = prepareSpeechText(text, { lang: effectiveLang, allowElevenAudioTags: supportsElTags });
+  const elevenEngineType = /eleven_v[34]/i.test(elevenModel) ? elevenModel : "elevenlabs_v2";
+  const elevenText = prepareTextForTTS(text, elevenEngineType, { lang: effectiveLang });
   if (!cleanText) throw new Error("Empty text for TTS");
 
   const effectiveRoster = resolveEffectiveAiJudges(config?.customAiJudges);

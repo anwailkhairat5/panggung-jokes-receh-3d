@@ -1063,13 +1063,13 @@ async function runContestantPerformance({ contestant, evaluation, awaitManual = 
   }
   if (aborted()) return;
 
-  // 3) VACUUM PAUSE + 4) PUNCHLINE
+  // 3) VACUUM PAUSE (~0.95s comedic beat!) + 4) PUNCHLINE
   if (punchText) {
     audio.setVacuumSilence(true);
     stage.contestant?.setMode("vacuum_pause", "friendly");
     emitShowCue({ type: "vacuum_pause" });
     emitContestantAnim({ isComedianSpeaking: false, mode: "vacuum_pause", emotion: "friendly", amp: 0 });
-    await sleep(250, token);
+    await sleep(950, token);
     audio.setVacuumSilence(false);
     if (aborted()) return;
 

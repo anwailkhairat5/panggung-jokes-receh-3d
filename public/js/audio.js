@@ -909,7 +909,13 @@ export class ComedyAudioEngine {
           setTimeout(resolve, Math.max(1300, clean.length * 64));
           return;
         }
-        const u = new SpeechSynthesisUtterance(clean);
+        const webSpeechClean = clean
+          .replace(/\[.*?\]/g, "")
+          .replace(/\b(?:w+k+w*k+|k+w+k+w*)\b/gi, "hahaha")
+          .replace(/\bhe+he+(?:he+)*\b/gi, "hihihi")
+          .replace(/\s+/g, " ")
+          .trim();
+        const u = new SpeechSynthesisUtterance(webSpeechClean || clean);
         u.lang = "id-ID";
         u.pitch = gender === "female" ? 1.15 : 0.92;
         u.rate = 1.04;
