@@ -41,14 +41,42 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const CONFIG_PATH = path.join(__dirname, "config.json");
-const STATE_PATH = path.join(__dirname, "stage-state.json");
-const AUDIO_LIBRARY_PATH = path.join(__dirname, "audio-library.json");
-const CERTS_DIR = path.join(__dirname, "certs");
+const BUNDLED_AUDIO_DIR = path.join(__dirname, "public", "uploads", "audio");
+const BUNDLED_AUDIO_LIBRARY_PATH = path.join(__dirname, "audio-library.json");
+
+// Detect writable data directory (fixes EROFS on read-only cloud containers like Hostless!)
+function resolveWritableDataDir() {
+  if (process.env.DATA_DIR) {
+    try {
+      fs.mkdirSync(process.env.DATA_DIR, { recursive: true });
+      return process.env.DATA_DIR;
+    } catch (_) {}
+  }
+  try {
+    const probe = path.join(__dirname, `.write-probe-${process.pid}`);
+    fs.writeFileSync(probe, "1");
+    fs.unlinkSync(probe);
+    return __dirname;
+  } catch (err) {
+    const fallback = path.join(os.tmpdir(), "jokes-receh-data");
+    try { fs.mkdirSync(fallback, { recursive: true }); } catch (_) {}
+    console.warn(`[DATA_DIR] Root read-only (${err.code || err.message}), memakai folder tulis: ${fallback}`);
+    return fallback;
+  }
+}
+
+const DATA_DIR = resolveWritableDataDir();
+const IS_WRITABLE_ROOT = DATA_DIR === __dirname;
+const CONFIG_PATH = path.join(DATA_DIR, "config.json");
+const STATE_PATH = path.join(DATA_DIR, "stage-state.json");
+const AUDIO_LIBRARY_PATH = path.join(DATA_DIR, "audio-library.json");
+const CERTS_DIR = path.join(DATA_DIR, "certs");
 const KEY_PEM_PATH = path.join(CERTS_DIR, "key.pem");
 const CERT_PEM_PATH = path.join(CERTS_DIR, "cert.pem");
 const CERT_IP_META_PATH = path.join(CERTS_DIR, "san-ip.txt");
-const UPLOAD_AUDIO_DIR = path.join(__dirname, "public", "uploads", "audio");
+const UPLOAD_AUDIO_DIR = IS_WRITABLE_ROOT
+  ? BUNDLED_AUDIO_DIR
+  : path.join(DATA_DIR, "uploads", "audio");
 const SERVER_BUILD_ID = `jokes-receh-v8.23-${Date.now().toString(36)}`;
 
 // Process-level crash shields so a viral crowd / transient network glitch NEVER kills the LIVE server!
@@ -78,8 +106,8 @@ const IS_CLOUD = Boolean(
 const PORT = Number(process.env.PORT || 3001);
 const HTTPS_PORT = Number(process.env.HTTPS_PORT || 3443);
 
-fs.mkdirSync(UPLOAD_AUDIO_DIR, { recursive: true });
-if (!IS_CLOUD) fs.mkdirSync(CERTS_DIR, { recursive: true });
+try { fs.mkdirSync(UPLOAD_AUDIO_DIR, { recursive: true }); } catch (_) {}
+if (!IS_CLOUD) { try { fs.mkdirSync(CERTS_DIR, { recursive: true }); } catch (_) {} }
 
 const DEFAULT_CONFIG = {
   showTitle: process.env.SHOW_TITLE || "PANGGUNG JOKES RECEH",
@@ -180,16 +208,21 @@ let appConfig = loadConfig();
 function loadAudioLibrary() {
   const defaultAssignments = {};
   for (const s of AUDIO_EVENT_SLOTS) defaultAssignments[s.id] = null;
-  try {
-    if (fs.existsSync(AUDIO_LIBRARY_PATH)) {
-      const parsed = JSON.parse(fs.readFileSync(AUDIO_LIBRARY_PATH, "utf-8"));
-      return {
-        items: Array.isArray(parsed.items) ? parsed.items : [],
-        assignments: { ...defaultAssignments, ...(parsed.assignments || {}) }
-      };
+  const candidatePaths = AUDIO_LIBRARY_PATH === BUNDLED_AUDIO_LIBRARY_PATH
+    ? [AUDIO_LIBRARY_PATH]
+    : [AUDIO_LIBRARY_PATH, BUNDLED_AUDIO_LIBRARY_PATH];
+  for (const p of candidatePaths) {
+    try {
+      if (fs.existsSync(p)) {
+        const parsed = JSON.parse(fs.readFileSync(p, "utf-8"));
+        return {
+          items: Array.isArray(parsed.items) ? parsed.items : [],
+          assignments: { ...defaultAssignments, ...(parsed.assignments || {}) }
+        };
+      }
+    } catch (err) {
+      console.warn(`Gagal membaca ${path.basename(p)}:`, err.message);
     }
-  } catch (err) {
-    console.warn("Gagal membaca audio-library.json:", err.message);
   }
   return { items: [], assignments: defaultAssignments };
 }
@@ -456,6 +489,11 @@ app.use("/vendor/three", express.static(path.join(__dirname, "node_modules/three
 app.get("/js/genderUtils.js", (_req, res) => res.sendFile(path.join(__dirname, "src/genderUtils.js")));
 app.get("/js/comedyPresets.js", (_req, res) => res.sendFile(path.join(__dirname, "src/comedyPresets.js")));
 app.get("/js/safetyFilter.js", (_req, res) => res.sendFile(path.join(__dirname, "src/safetyFilter.js")));
+
+// Serve newly uploaded audio from writable DATA_DIR first, then fall back to bundled public/uploads/audio
+if (UPLOAD_AUDIO_DIR !== BUNDLED_AUDIO_DIR) {
+  app.use("/uploads/audio", express.static(UPLOAD_AUDIO_DIR, { maxAge: "1h" }));
+}
 
 app.use(express.static(path.join(__dirname, "public"), {
   setHeaders(res, filePath) {

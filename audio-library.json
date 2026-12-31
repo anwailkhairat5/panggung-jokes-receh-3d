@@ -1,0 +1,121 @@
+{
+  "items": [
+    {
+      "id": "aud_my91de09_5b2",
+      "name": "bo-womp",
+      "category": "sfx",
+      "fileName": "bo-womp.mp3",
+      "url": "/uploads/audio/aud_my91de09_5b2.mp3",
+      "durationSec": 1.165,
+      "startSec": 0.585,
+      "endSec": 1.165,
+      "volume": 1,
+      "pinnedSoundboard": true,
+      "createdAt": 1798568709422
+    },
+    {
+      "id": "aud_my8w0dn7_a2f",
+      "name": "felix_quinol-cricket-sound-113945",
+      "category": "sfx",
+      "fileName": "felix_quinol-cricket-sound-113945.mp3",
+      "url": "/uploads/audio/aud_my8w0dn7_a2f.mp3",
+      "durationSec": 9.612,
+      "startSec": 0,
+      "endSec": 3.11,
+      "volume": 1,
+      "pinnedSoundboard": true,
+      "createdAt": 1798559704342
+    },
+    {
+      "id": "aud_my8vlesi_d6b",
+      "name": "acumalaka-slowed",
+      "category": "sfx",
+      "fileName": "acumalaka-slowed.mp3",
+      "url": "/uploads/audio/aud_my8vlesi_d6b.mp3",
+      "durationSec": 4.676,
+      "startSec": 1.103,
+      "endSec": 4.676,
+      "volume": 1,
+      "pinnedSoundboard": true,
+      "createdAt": 1798559005988
+    },
+    {
+      "id": "aud_my8vk40y_93a",
+      "name": "dragon-studio-crowd-cheer-and-applause-406",
+      "category": "sfx",
+      "fileName": "dragon-studio-crowd-cheer-and-applause-406644.mp3",
+      "url": "/uploads/audio/aud_my8vk40y_93a.mp3",
+      "durationSec": 4.44,
+      "startSec": 0,
+      "endSec": 4.44,
+      "volume": 1,
+      "pinnedSoundboard": true,
+      "createdAt": 1798558945379
+    },
+    {
+      "id": "aud_my8vh730_c34",
+      "name": "universfield-comedy-drum-hit-250963",
+      "category": "sfx",
+      "fileName": "universfield-comedy-drum-hit-250963.mp3",
+      "url": "/uploads/audio/aud_my8vh730_c34.mp3",
+      "durationSec": 3.048,
+      "startSec": 0,
+      "endSec": 3.048,
+      "volume": 1,
+      "pinnedSoundboard": true,
+      "createdAt": 1798558809374
+    },
+    {
+      "id": "aud_my8vglws_cac",
+      "name": "kaazoom-funny-benny-15-sec-stinger-comedy-",
+      "category": "bgm",
+      "fileName": "kaazoom-funny-benny-15-sec-stinger-comedy-slapstick-music-636453.mp3",
+      "url": "/uploads/audio/aud_my8vglws_cac.mp3",
+      "durationSec": 16.008,
+      "startSec": 0,
+      "endSec": 15.371,
+      "volume": 1,
+      "pinnedSoundboard": false,
+      "createdAt": 1798558781937
+    },
+    {
+      "id": "aud_my8veph4_1bf",
+      "name": "freesound_community-booohwav-14768",
+      "category": "sfx",
+      "fileName": "freesound_community-booohwav-14768.mp3",
+      "url": "/uploads/audio/aud_my8veph4_1bf.mp3",
+      "durationSec": 4.056,
+      "startSec": 0,
+      "endSec": 4.056,
+      "volume": 1,
+      "pinnedSoundboard": true,
+      "createdAt": 1798558693244
+    },
+    {
+      "id": "aud_my8tlq0k_567",
+      "name": "acumalaka-slowed",
+      "category": "sfx",
+      "fileName": "acumalaka-slowed.mp3",
+      "url": "/uploads/audio/aud_my8tlq0k_567.mp3",
+      "durationSec": 4.676,
+      "startSec": 1.103,
+      "endSec": 4.676,
+      "volume": 1,
+      "pinnedSoundboard": true,
+      "createdAt": 1798555661301
+    }
+  ],
+  "assignments": {
+    "bgm_menu": "aud_my8vglws_cac",
+    "bgm_club": "aud_my8vglws_cac",
+    "laugh_crowd": "aud_my8vk40y_93a",
+    "cricket_garing": "aud_my8w0dn7_a2f",
+    "ba_dum_tss": "aud_my8vlesi_d6b",
+    "applause": null,
+    "gift_alert": null,
+    "golden_siren": null,
+    "sultan_overdrive": null,
+    "buzzer_red": "aud_my91de09_5b2",
+    "tomato_splat": "aud_my8veph4_1bf"
+  }
+}

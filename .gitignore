@@ -2,8 +2,6 @@ node_modules/
 config.json
 .env
 stage-state.json
-audio-library.json
-public/uploads/
 *.zip
 *.log
 *.exe
