@@ -77,7 +77,7 @@ const CERT_IP_META_PATH = path.join(CERTS_DIR, "san-ip.txt");
 const UPLOAD_AUDIO_DIR = IS_WRITABLE_ROOT
   ? BUNDLED_AUDIO_DIR
   : path.join(DATA_DIR, "uploads", "audio");
-const SERVER_BUILD_ID = `jokes-receh-v8.26-${Date.now().toString(36)}`;
+const SERVER_BUILD_ID = `jokes-receh-v8.27-${Date.now().toString(36)}`;
 
 // Process-level crash shields so a viral crowd / transient network glitch NEVER kills the LIVE server!
 process.on("unhandledRejection", (reason) => {

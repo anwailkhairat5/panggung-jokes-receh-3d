@@ -34,6 +34,17 @@ const stage = new ComedyStage3D(canvas, {
 const audio = new ComedyAudioEngine();
 
 let appConfig = {};
+const OBS_LAYOUT_TARGETS = {
+  topBanner: { id: "broadcast-pill", label: "Banner Atas" },
+  liveFeed: { id: "live-proof-feed", label: "Live Feed" },
+  jokeCard: { id: "joke-card", label: "Kartu Jokes" },
+  judgeSpeech: { id: "judge-speech-box", label: "Dialog Juri" },
+  scoreboard: { id: "scoreboard-hud", label: "Papan Skor" },
+  giftAlert: { id: "gift-alert", label: "Alert Gift" }
+};
+let selectedObsLayoutKey = "topBanner";
+let _obsLayoutSaveTimer = null;
+let _obsDummyPreviewActive = false;
 let audioLibraryState = { items: [], assignments: {} };
 let audioCutterUI = null;
 let socket = null;
@@ -485,18 +496,6 @@ function applyViewerDisplayPrefs() {
 // ============================================================================
 // OBS / TIKTOK LIVE UI SCALE & POSITION LAYOUT MANAGER (Real-Time Synced!)
 // ============================================================================
-const OBS_LAYOUT_TARGETS = {
-  topBanner: { id: "broadcast-pill", label: "Banner Atas" },
-  liveFeed: { id: "live-proof-feed", label: "Live Feed" },
-  jokeCard: { id: "joke-card", label: "Kartu Jokes" },
-  judgeSpeech: { id: "judge-speech-box", label: "Dialog Juri" },
-  scoreboard: { id: "scoreboard-hud", label: "Papan Skor" },
-  giftAlert: { id: "gift-alert", label: "Alert Gift" }
-};
-let selectedObsLayoutKey = "topBanner";
-let _obsLayoutSaveTimer = null;
-let _obsDummyPreviewActive = false;
-
 function normalizeObsUiLayout(raw = {}) {
   const out = { previewDummy: Boolean(raw?.previewDummy) };
   for (const key of Object.keys(OBS_LAYOUT_TARGETS)) {
