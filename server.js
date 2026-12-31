@@ -78,7 +78,7 @@ const CERT_IP_META_PATH = path.join(CERTS_DIR, "san-ip.txt");
 const UPLOAD_AUDIO_DIR = IS_WRITABLE_ROOT
   ? BUNDLED_AUDIO_DIR
   : path.join(DATA_DIR, "uploads", "audio");
-const SERVER_BUILD_ID = `jokes-receh-v8.33-${Date.now().toString(36)}`;
+const SERVER_BUILD_ID = `jokes-receh-v8.34-${Date.now().toString(36)}`;
 
 // Process-level crash shields so a viral crowd / transient network glitch NEVER kills the LIVE server!
 process.on("unhandledRejection", (reason) => {
@@ -1355,6 +1355,39 @@ function getFreshLiveActivity() {
   return recentLiveActivity;
 }
 
+let _lastFollowEmitAt = 0;
+const _recentFollowedUsers = new Map();
+
+function handleNewFollower({ username = "penonton", nickname = "", avatar = "" } = {}) {
+  const cleanUser = String(username || nickname || "penonton").replace(/^@+/, "").trim().slice(0, 48) || "penonton";
+  const cleanNick = String(nickname || cleanUser).trim().slice(0, 48);
+  const now = Date.now();
+  const uKey = cleanUser.toLowerCase();
+  // Deduplicate identical follow packet within 12s (TikTok sometimes sends both FOLLOW and SOCIAL!)
+  if (_recentFollowedUsers.has(uKey) && now - _recentFollowedUsers.get(uKey) < 12000) return null;
+  _recentFollowedUsers.set(uKey, now);
+  if (_recentFollowedUsers.size > 400) {
+    const oldest = _recentFollowedUsers.keys().next().value;
+    if (oldest) _recentFollowedUsers.delete(oldest);
+  }
+
+  pushLiveActivity({ kind: "follow", user: cleanUser, text: "baru follow! 🎉" });
+  pushLog("follow", `🎉 ${cleanNick} (@${cleanUser}) baru saja follow!`);
+
+  if (now - _lastFollowEmitAt >= 900) {
+    _lastFollowEmitAt = now;
+    const payload = {
+      username: cleanUser,
+      nickname: cleanNick,
+      avatar: String(avatar || "").trim().slice(0, 500),
+      ts: now
+    };
+    io.emit("follow_event", payload);
+    return payload;
+  }
+  return { username: cleanUser, nickname: cleanNick, ts: now };
+}
+
 // --- Platform Bridges (TikTok LIVE, YouTube Vertical LIVE, SociaBuzz) ---
 // Hardened v8.17: defensive try/catch + coalesced likes so 1000+ viewers spamming likes/chats NEVER stall Node.js!
 let _wasTikTokConnected = false;
@@ -1387,11 +1420,14 @@ const tiktokBridge = new TikTokBridge((evt) => {
       stageState.totalLikes += cnt;
       pushLiveActivity({ kind: "like", user: p.username || p.nickname || "Penonton", text: `tap-tap +${cnt} like` });
       broadcastLikesCoalesced();
+    } else if (evt.type === "tiktok_follow") {
+      const p = evt.payload || {};
+      handleNewFollower({ username: p.username, nickname: p.nickname, avatar: p.avatar });
     } else if (evt.type === "tiktok_viewer_active") {
       const p = evt.payload || {};
       const u = p.username || (Array.isArray(p.usernames) ? p.usernames[0] : "");
-      if (u && p.source !== "chat") {
-        pushLiveActivity({ kind: "join", user: u, text: p.source === "follow" ? "baru follow!" : "bergabung ke LIVE" });
+      if (u && p.source !== "chat" && p.source !== "follow") {
+        pushLiveActivity({ kind: "join", user: u, text: "bergabung ke LIVE" });
       }
     }
   } catch (err) {
@@ -2370,6 +2406,12 @@ app.post("/api/tts", async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+app.post("/api/simulate/follow", (req, res) => {
+  const { username = "follower_baru", nickname = "Penggemar Receh", avatar = "" } = req.body || {};
+  const out = handleNewFollower({ username, nickname, avatar });
+  res.json({ ok: true, follow: out });
 });
 
 app.post("/api/simulate/comment", (req, res) => {

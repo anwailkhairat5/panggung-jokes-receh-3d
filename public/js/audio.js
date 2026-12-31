@@ -544,6 +544,210 @@ export class ComedyAudioEngine {
       return buf;
     }
 
+    if (slotId === "follow_alert") {
+      // Bright Sparkly Social Follow Chime (3-note rising bell + shimmer!)
+      const buf = makeBuf(1.1);
+      const L = buf.getChannelData(0), R = buf.getChannelData(1);
+      const notes = [659.25, 880.00, 1318.51];
+      const ph = [0, 0, 0];
+      for (let i = 0; i < L.length; i++) {
+        const t = i / sr;
+        let mix = 0;
+        for (let k = 0; k < notes.length; k++) {
+          const st = k * 0.11;
+          if (t < st) continue;
+          const dt = t - st;
+          ph[k] += (2 * Math.PI * notes[k]) / sr;
+          const env = Math.min(1, dt * 80) * Math.exp(-dt * 4.2);
+          mix += (Math.sin(ph[k]) * 0.65 + Math.sin(ph[k] * 2) * 0.25 + Math.sin(ph[k] * 3) * 0.1) * env * 0.42;
+        }
+        L[i] = Math.tanh(mix) * 0.82;
+        R[i] = Math.tanh(mix * 0.96) * 0.82;
+      }
+      return buf;
+    }
+
+    if (slotId === "drum_roll") {
+      // Tense Snare Drum Roll Crescendo + Cymbal Hit!
+      const buf = makeBuf(1.85);
+      const L = buf.getChannelData(0), R = buf.getChannelData(1);
+      for (let i = 0; i < L.length; i++) {
+        const t = i / sr;
+        let s = 0;
+        if (t < 1.55) {
+          const hitRate = 18 + (t / 1.55) * 14;
+          const beat = Math.pow(Math.abs(Math.sin(t * Math.PI * hitRate)), 4);
+          const cresc = 0.25 + 0.75 * (t / 1.55);
+          s = (pseudoNoise(i) * 0.65 + Math.sin(t * 2 * Math.PI * 195) * 0.35) * beat * cresc * 0.7;
+        } else {
+          const dt = t - 1.55;
+          s = (pseudoNoise(i) * 0.7 + Math.sin(dt * 2 * Math.PI * 160) * 0.5) * Math.exp(-dt * 6.5) * 0.9;
+        }
+        L[i] = Math.tanh(s) * 0.82;
+        R[i] = Math.tanh(s * 0.97) * 0.82;
+      }
+      return buf;
+    }
+
+    if (slotId === "airhorn_mlg") {
+      // Classic Hype Comedy Airhorn ("BWAH-BWAH-BWAAAAH!")
+      const buf = makeBuf(1.35);
+      const L = buf.getChannelData(0), R = buf.getChannelData(1);
+      let ph1 = 0, ph2 = 0, ph3 = 0;
+      for (let i = 0; i < L.length; i++) {
+        const t = i / sr;
+        const gate = (t < 0.16) || (t >= 0.22 && t < 0.38) || (t >= 0.44 && t < 1.25);
+        const fBase = 485 + Math.sin(t * 42) * 5;
+        ph1 += (2 * Math.PI * fBase) / sr;
+        ph2 += (2 * Math.PI * (fBase * 1.26)) / sr;
+        ph3 += (2 * Math.PI * (fBase * 1.5)) / sr;
+        const raw = ((ph1 % (2 * Math.PI)) / Math.PI - 1) * 0.45 + Math.sin(ph2) * 0.35 + Math.sin(ph3) * 0.25;
+        const env = gate ? (t > 1.0 ? Math.max(0, 1 - (t - 1.0) / 0.25) : 1) : 0;
+        const v = Math.tanh(raw * 1.6) * env * 0.68;
+        L[i] = v; R[i] = v;
+      }
+      return buf;
+    }
+
+    if (slotId === "sad_trombone") {
+      // Classic Comedy Fail Trombone ("Waa - Waa - Waa - Waaaa...")
+      const buf = makeBuf(1.9);
+      const L = buf.getChannelData(0), R = buf.getChannelData(1);
+      const segs = [
+        { s: 0.00, e: 0.34, f: 311.13 },
+        { s: 0.38, e: 0.72, f: 293.66 },
+        { s: 0.76, e: 1.10, f: 277.18 },
+        { s: 1.14, e: 1.85, f: 261.63, slide: true }
+      ];
+      let ph = 0;
+      for (let i = 0; i < L.length; i++) {
+        const t = i / sr;
+        const seg = segs.find((x) => t >= x.s && t <= x.e);
+        if (!seg) continue;
+        const dt = t - seg.s;
+        const dur = seg.e - seg.s;
+        const freq = seg.slide ? (seg.f - dt * 28 + Math.sin(dt * 34) * 5) : seg.f;
+        ph += (2 * Math.PI * Math.max(80, freq)) / sr;
+        const env = Math.min(1, dt * 28) * Math.min(1, (dur - dt) * 14);
+        const brass = (Math.sin(ph) * 0.55 + Math.sin(ph * 2) * 0.3 + Math.sin(ph * 3) * 0.18) * env * 0.72;
+        L[i] = Math.tanh(brass); R[i] = Math.tanh(brass * 0.98);
+      }
+      return buf;
+    }
+
+    if (slotId === "vine_boom") {
+      // Deep Dramatic Plot-Twist Sub-Bass Boom!
+      const buf = makeBuf(1.25);
+      const L = buf.getChannelData(0), R = buf.getChannelData(1);
+      let ph = 0;
+      for (let i = 0; i < L.length; i++) {
+        const t = i / sr;
+        const freq = 38 + 95 * Math.exp(-t * 14);
+        ph += (2 * Math.PI * freq) / sr;
+        const punch = Math.sin(ph) * Math.exp(-t * 2.6);
+        const snap = pseudoNoise(i) * Math.exp(-t * 45) * 0.45;
+        const v = Math.tanh((punch * 1.45 + snap) * 1.1) * 0.9;
+        L[i] = v; R[i] = v;
+      }
+      return buf;
+    }
+
+    if (slotId === "crowd_gasp") {
+      // Dramatic Audience Inhale Gasp ("HAAAH!")
+      const buf = makeBuf(0.75);
+      const L = buf.getChannelData(0), R = buf.getChannelData(1);
+      let ph = 0;
+      for (let i = 0; i < L.length; i++) {
+        const t = i / sr;
+        const u = t / 0.75;
+        const env = Math.sin(Math.pow(u, 0.7) * Math.PI);
+        const f = 320 + u * 480;
+        ph += (2 * Math.PI * f) / sr;
+        const sig = (pseudoNoise(i) * 0.55 + Math.sin(ph) * 0.32) * env * 0.65;
+        L[i] = sig; R[i] = sig * 0.95;
+      }
+      return buf;
+    }
+
+    if (slotId === "crowd_boo") {
+      // Playful Comedy Crowd Boo ("Boooooo!")
+      const buf = makeBuf(1.45);
+      const L = buf.getChannelData(0), R = buf.getChannelData(1);
+      const freqs = [152, 166, 184, 205];
+      const ph = freqs.map(() => 0);
+      for (let i = 0; i < L.length; i++) {
+        const t = i / sr;
+        const u = t / 1.45;
+        const env = Math.min(1, t * 8) * Math.exp(-Math.max(0, t - 0.55) * 2.4);
+        let mix = 0;
+        for (let k = 0; k < freqs.length; k++) {
+          const f = freqs[k] * (1 - u * 0.14 + Math.sin(t * (3 + k)) * 0.015);
+          ph[k] += (2 * Math.PI * f) / sr;
+          mix += (Math.sin(ph[k]) * 0.5 + Math.sin(ph[k] * 2) * 0.25) * 0.26;
+        }
+        mix += pseudoNoise(i) * 0.08;
+        L[i] = Math.tanh(mix * env * 1.4) * 0.75;
+        R[i] = Math.tanh(mix * env * 1.35) * 0.75;
+      }
+      return buf;
+    }
+
+    if (slotId === "record_scratch") {
+      // Vinyl Turntable Record Scratch ("Zzzzt-WIK!")
+      const buf = makeBuf(0.55);
+      const L = buf.getChannelData(0), R = buf.getChannelData(1);
+      let ph = 0;
+      for (let i = 0; i < L.length; i++) {
+        const t = i / sr;
+        const sweep = 240 + 1350 * Math.abs(Math.sin(t * 17)) * Math.exp(-t * 2.2);
+        ph += (2 * Math.PI * sweep) / sr;
+        const env = Math.min(1, t * 50) * Math.exp(-t * 4.5);
+        const s = (Math.sin(ph) * 0.65 + pseudoNoise(i) * 0.45) * env * 0.8;
+        L[i] = Math.tanh(s); R[i] = Math.tanh(s * 0.95);
+      }
+      return buf;
+    }
+
+    if (slotId === "bruh_bonk") {
+      // Cartoon Hollow Wood-Block BONK!
+      const buf = makeBuf(0.42);
+      const L = buf.getChannelData(0), R = buf.getChannelData(1);
+      let ph = 0;
+      for (let i = 0; i < L.length; i++) {
+        const t = i / sr;
+        const f = 540 * Math.exp(-t * 9.5) + 195;
+        ph += (2 * Math.PI * f) / sr;
+        const env = Math.min(1, t * 180) * Math.exp(-t * 12);
+        const v = (Math.sin(ph) * 0.75 + Math.sin(ph * 2.4) * 0.35) * env * 0.9;
+        L[i] = Math.tanh(v); R[i] = Math.tanh(v);
+      }
+      return buf;
+    }
+
+    if (slotId === "cash_register") {
+      // Classic "Cha-Ching!" Cash Register Bell + Coins!
+      const buf = makeBuf(1.1);
+      const L = buf.getChannelData(0), R = buf.getChannelData(1);
+      let p1 = 0, p2 = 0;
+      for (let i = 0; i < L.length; i++) {
+        const t = i / sr;
+        let mix = 0;
+        if (t < 0.16) {
+          mix += pseudoNoise(i) * Math.sin((t / 0.16) * Math.PI) * 0.55;
+        }
+        if (t >= 0.14) {
+          const dt = t - 0.14;
+          p1 += (2 * Math.PI * 2217.46) / sr;
+          p2 += (2 * Math.PI * 4434.92) / sr;
+          const env = Math.min(1, dt * 120) * Math.exp(-dt * 4.4);
+          mix += (Math.sin(p1) * 0.6 + Math.sin(p2) * 0.32) * env * 0.75;
+        }
+        L[i] = Math.tanh(mix) * 0.82;
+        R[i] = Math.tanh(mix * 0.96) * 0.82;
+      }
+      return buf;
+    }
+
     if (slotId === "golden_fanfare" || slotId === "vip_entrance") {
       // Radiant Brass/Synth Comedy Winner Arpeggio Fanfare!
       const buf = makeBuf(1.75);

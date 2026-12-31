@@ -437,64 +437,229 @@ export class ComedyBRollStudio {
 
   buildGoldenTrophySet() {
     const g = new THREE.Group();
-    const floor = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.5, 0.3, 40), mat("#1e1b4b", 0.25, 0.35));
-    floor.position.y = -0.15;
-    g.add(floor);
 
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.08, 16, 48), mat("#facc15", 0.2, 0.85, "#fbbf24", 1.2));
-    ring.rotation.x = Math.PI * 0.5;
-    ring.position.y = 0.06;
-    g.add(ring);
+    // 1) Multi-Tier Luxury Award Broadcast Stage Floor (Deep Royal Navy + Velvet Red Ring + Brass Molding!)
+    const outerFloor = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.6, 6.0, 0.28, 64),
+      new THREE.MeshStandardMaterial({ color: "#0d0a24", roughness: 0.28, metalness: 0.42 })
+    );
+    outerFloor.position.y = -0.14;
+    g.add(outerFloor);
 
-    const ped = new THREE.Mesh(new RoundedBoxGeometry(1.5, 0.9, 1.5, 6, 0.12), mat("#312e81", 0.35, 0.25));
-    ped.position.y = 0.45;
-    g.add(ped);
+    const carpetStep = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.75, 2.95, 0.14, 64),
+      new THREE.MeshPhysicalMaterial({ color: "#881337", roughness: 0.78, metalness: 0.05, sheen: 0.65, sheenColor: new THREE.Color("#fb7185") })
+    );
+    carpetStep.position.y = 0.07;
+    g.add(carpetStep);
 
+    const outerGoldRing = new THREE.Mesh(
+      new THREE.TorusGeometry(2.85, 0.055, 18, 64),
+      mat("#facc15", 0.18, 0.9, "#fbbf24", 1.1)
+    );
+    outerGoldRing.rotation.x = Math.PI * 0.5;
+    outerGoldRing.position.y = 0.14;
+    g.add(outerGoldRing);
+
+    // 2) Sculpted 3-Tier Obsidian & Polished Brass Pedestal + Engraved Award Plaque!
+    const obsidianM = new THREE.MeshPhysicalMaterial({ color: "#141029", roughness: 0.18, metalness: 0.35, clearcoat: 0.85, clearcoatRoughness: 0.12 });
+    const brassM = new THREE.MeshPhysicalMaterial({ color: "#f59e0b", roughness: 0.14, metalness: 0.94, clearcoat: 0.9, clearcoatRoughness: 0.08 });
+    const brightGoldM = new THREE.MeshPhysicalMaterial({ color: "#fde047", emissive: new THREE.Color("#92400e"), emissiveIntensity: 0.18, roughness: 0.12, metalness: 0.95, clearcoat: 1.0, clearcoatRoughness: 0.06 });
+
+    const pedBase = new THREE.Mesh(new RoundedBoxGeometry(1.72, 0.22, 1.72, 6, 0.05), obsidianM);
+    pedBase.position.y = 0.24;
+    const pedMid = new THREE.Mesh(new RoundedBoxGeometry(1.38, 0.62, 1.38, 6, 0.06), obsidianM);
+    pedMid.position.y = 0.64;
+    const pedCap = new THREE.Mesh(new RoundedBoxGeometry(1.56, 0.14, 1.56, 6, 0.04), brassM);
+    pedCap.position.y = 0.99;
+    const pedTrimBot = new THREE.Mesh(new RoundedBoxGeometry(1.48, 0.05, 1.48, 4, 0.02), brassM);
+    pedTrimBot.position.y = 0.36;
+    g.add(pedBase, pedMid, pedCap, pedTrimBot);
+
+    // High-DPI Engraved Golden Plaque on Pedestal Front
+    const plaqueCanvas = document.createElement("canvas");
+    plaqueCanvas.width = 512;
+    plaqueCanvas.height = 224;
+    const pCtx = plaqueCanvas.getContext("2d");
+    const pg = pCtx.createLinearGradient(0, 0, 512, 224);
+    pg.addColorStop(0, "#fef08a");
+    pg.addColorStop(0.5, "#f59e0b");
+    pg.addColorStop(1, "#b45309");
+    pCtx.fillStyle = pg;
+    pCtx.fillRect(0, 0, 512, 224);
+    pCtx.strokeStyle = "#451a03";
+    pCtx.lineWidth = 12;
+    pCtx.strokeRect(14, 14, 484, 196);
+    pCtx.fillStyle = "#290e02";
+    pCtx.textAlign = "center";
+    pCtx.font = "900 44px system-ui, sans-serif";
+    pCtx.fillText("🏆 GOLDEN RECEH", 256, 98);
+    pCtx.font = "800 28px system-ui, sans-serif";
+    pCtx.fillText("STAND-UP AWARD • 10/10", 256, 154);
+    const plaqueTex = new THREE.CanvasTexture(plaqueCanvas);
+    plaqueTex.colorSpace = THREE.SRGBColorSpace;
+    const plaque = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.98, 0.42),
+      new THREE.MeshStandardMaterial({ map: plaqueTex, roughness: 0.24, metalness: 0.72 })
+    );
+    plaque.position.set(0, 0.65, 0.70);
+    g.add(plaque);
+
+    // 3) Museum-Grade Sculpted LatheGeometry Golden Chalice Trophy!
     const trophyGroup = new THREE.Group();
-    trophyGroup.position.y = 1.0;
-    const goldM = new THREE.MeshPhysicalMaterial({ color: "#fbbf24", roughness: 0.16, metalness: 0.88, clearcoat: 0.8 });
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.28, 0.85, 32), goldM);
-    cup.position.y = 0.65;
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.26, 0.32, 24), goldM);
-    stem.position.y = 0.16;
-    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), mat("#fef08a", 0.15, 0.5, "#fde047", 1.6));
-    star.position.y = 1.38;
-    trophyGroup.add(cup, stem, star);
-    for (const s of [-1, 1]) {
-      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 14, 24, Math.PI), goldM);
-      handle.position.set(s * 0.48, 0.68, 0);
-      handle.rotation.z = s * -Math.PI * 0.5;
-      trophyGroup.add(handle);
+    trophyGroup.position.y = 1.07;
+
+    // Smooth curved Lathe profile: plinth -> stepped foot -> fluted stem -> knop -> graceful flared chalice bowl -> rolled lip
+    const lathePts = [
+      new THREE.Vector2(0.00, 0.00),
+      new THREE.Vector2(0.42, 0.00),
+      new THREE.Vector2(0.40, 0.08),
+      new THREE.Vector2(0.30, 0.14),
+      new THREE.Vector2(0.26, 0.20),
+      new THREE.Vector2(0.13, 0.27),
+      new THREE.Vector2(0.11, 0.42),
+      new THREE.Vector2(0.19, 0.50),
+      new THREE.Vector2(0.12, 0.58),
+      new THREE.Vector2(0.15, 0.70),
+      new THREE.Vector2(0.36, 0.86),
+      new THREE.Vector2(0.48, 1.12),
+      new THREE.Vector2(0.55, 1.38),
+      new THREE.Vector2(0.60, 1.54),
+      new THREE.Vector2(0.55, 1.56),
+      new THREE.Vector2(0.48, 1.36),
+      new THREE.Vector2(0.32, 0.94),
+      new THREE.Vector2(0.00, 0.86)
+    ];
+    const chaliceGeo = new THREE.LatheGeometry(lathePts, 48);
+    chaliceGeo.computeVertexNormals();
+    const chalice = new THREE.Mesh(chaliceGeo, brightGoldM);
+    trophyGroup.add(chalice);
+
+    // Decorative Jewel-Studded Crown Belt around the Cup
+    const beltRing = new THREE.Mesh(new THREE.TorusGeometry(0.505, 0.032, 16, 48), brassM);
+    beltRing.rotation.x = Math.PI * 0.5;
+    beltRing.position.y = 1.24;
+    trophyGroup.add(beltRing);
+    const gemM = new THREE.MeshPhysicalMaterial({ color: "#38bdf8", emissive: new THREE.Color("#0ea5e9"), emissiveIntensity: 1.4, roughness: 0.08, metalness: 0.2, clearcoat: 1.0, toneMapped: false });
+    for (let gi = 0; gi < 8; gi++) {
+      const a = (gi / 8) * Math.PI * 2;
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), gemM);
+      gem.position.set(Math.cos(a) * 0.525, 1.24, Math.sin(a) * 0.525);
+      trophyGroup.add(gem);
     }
+
+    // Sweeping Art-Deco S-Curve Handles (Left & Right) via TubeGeometry + CatmullRomCurve3!
+    for (const s of [-1, 1]) {
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(s * 0.54, 1.44, 0),
+        new THREE.Vector3(s * 0.84, 1.42, 0),
+        new THREE.Vector3(s * 0.88, 1.12, 0),
+        new THREE.Vector3(s * 0.66, 0.88, 0),
+        new THREE.Vector3(s * 0.34, 0.82, 0)
+      ]);
+      const handle = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.046, 14, false), brassM);
+      trophyGroup.add(handle);
+      const scrollTip = new THREE.Mesh(new THREE.SphereGeometry(0.062, 16, 14), brightGoldM);
+      scrollTip.position.set(s * 0.84, 1.38, 0);
+      trophyGroup.add(scrollTip);
+    }
+
+    // Floating Extruded 5-Pointed Golden Star + Classic Golden Comedy Mic Topper!
+    const starShape = new THREE.Shape();
+    const outerR = 0.30, innerR = 0.13;
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? outerR : innerR;
+      const a = (i / 10) * Math.PI * 2 - Math.PI * 0.5;
+      const sx = Math.cos(a) * r;
+      const sy = Math.sin(a) * r;
+      if (i === 0) starShape.moveTo(sx, sy);
+      else starShape.lineTo(sx, sy);
+    }
+    starShape.closePath();
+    const starGeo = new THREE.ExtrudeGeometry(starShape, {
+      depth: 0.08,
+      bevelEnabled: true,
+      bevelThickness: 0.032,
+      bevelSize: 0.025,
+      bevelSegments: 4
+    });
+    starGeo.center();
+    const starTop = new THREE.Mesh(
+      starGeo,
+      new THREE.MeshPhysicalMaterial({
+        color: "#fef08a",
+        emissive: new THREE.Color("#f59e0b"),
+        emissiveIntensity: 1.35,
+        roughness: 0.12,
+        metalness: 0.9,
+        clearcoat: 1.0,
+        toneMapped: false
+      })
+    );
+    starTop.position.y = 1.92;
+    trophyGroup.add(starTop);
+
     g.add(trophyGroup);
+
+    // 4) Dual Counter-Rotating Golden Broadcast Halo Rings!
+    const haloOuter = new THREE.Mesh(
+      new THREE.TorusGeometry(1.42, 0.026, 14, 64),
+      mat("#fde047", 0.15, 0.9, "#fbbf24", 1.4)
+    );
+    haloOuter.position.set(0, 2.25, -0.15);
+    const haloInner = new THREE.Mesh(
+      new THREE.TorusGeometry(1.12, 0.02, 14, 64),
+      mat("#38bdf8", 0.15, 0.9, "#38bdf8", 1.2)
+    );
+    haloInner.position.set(0, 2.25, -0.15);
+    g.add(haloOuter, haloInner);
+
+    // 5) Glowing Studio Backdrop + Vertical Gold Columns + Shimmering Confetti!
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(16, 11), mat("#100826", 0.72, 0.12));
+    wall.position.set(0, 3.8, -4.2);
+    g.add(wall);
+    for (const px of [-2.9, -1.65, 1.65, 2.9]) {
+      const colBar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.055, 6.2, 16),
+        mat("#fbbf24", 0.2, 0.8, "#f59e0b", 0.85)
+      );
+      colBar.position.set(px, 3.1, -3.7);
+      g.add(colBar);
+    }
 
     const confetti = [];
     const colors = ["#fbbf24", "#f472b6", "#38bdf8", "#34d399", "#fef08a"];
-    for (let i = 0; i < 42; i++) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.02), mat(colors[i % colors.length], 0.3, 0.2, colors[i % colors.length], 0.6));
-      m.position.set((Math.random() - 0.5) * 4.2, Math.random() * 3.8 + 0.5, (Math.random() - 0.5) * 3.0);
+    for (let i = 0; i < 48; i++) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(0.11, 0.15, 0.02),
+        mat(colors[i % colors.length], 0.25, 0.35, colors[i % colors.length], 0.75)
+      );
+      m.position.set((Math.random() - 0.5) * 5.8, Math.random() * 4.8 + 0.5, (Math.random() - 0.5) * 3.8);
       g.add(m);
-      confetti.push({ mesh: m, spd: 0.8 + Math.random() * 1.4, phase: Math.random() * 6.28 });
+      confetti.push({ mesh: m, spd: 0.75 + Math.random() * 1.35, phase: Math.random() * 6.28 });
     }
-
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(10, 7), mat("#140d2e", 0.7, 0.1));
-    wall.position.set(0, 3.0, -3.2);
-    g.add(wall);
 
     return {
       group: g,
-      camPos: new THREE.Vector3(0, 2.05, 4.15),
-      camLook: new THREE.Vector3(0, 1.55, 0),
+      // Pulled back comfortably (NOT too zoomed in!) so full pedestal + ornate chalice + star + halos fit cleanly in 9:16 & 16:9!
+      camPos: new THREE.Vector3(0, 2.25, 6.65),
+      camLook: new THREE.Vector3(0, 1.68, 0),
+      fov: 50,
       update: (dt, t) => {
-        trophyGroup.rotation.y = Math.sin(t * 2.1) * 0.55;
-        applySquashStretch(trophyGroup, 1.0 + Math.sin(t * 6.2) * 0.07);
-        star.rotation.y = t * 2.8;
+        trophyGroup.rotation.y = Math.sin(t * 1.35) * 0.65;
+        applySquashStretch(trophyGroup, 1.0 + Math.sin(t * 4.8) * 0.045);
+        starTop.rotation.y = t * 2.6;
+        starTop.position.y = 1.92 + Math.sin(t * 3.2) * 0.06;
+        haloOuter.rotation.z = t * 0.7;
+        haloOuter.rotation.y = Math.sin(t * 0.9) * 0.35;
+        haloInner.rotation.z = -t * 0.95;
+        haloInner.rotation.x = Math.cos(t * 1.1) * 0.45;
         for (const c of confetti) {
           c.mesh.position.y -= dt * c.spd;
           c.mesh.rotation.x += dt * 4.2;
           c.mesh.rotation.z += dt * 3.1;
-          c.mesh.position.x += Math.sin(t * 3 + c.phase) * dt * 0.3;
-          if (c.mesh.position.y < 0.1) c.mesh.position.y = 4.2;
+          c.mesh.position.x += Math.sin(t * 2.6 + c.phase) * dt * 0.32;
+          if (c.mesh.position.y < 0.15) c.mesh.position.y = 5.1;
         }
       }
     };
@@ -817,7 +982,8 @@ export class ComedyBRollStudio {
     const set = this.sets[variantName];
     return {
       camPos: set.camPos.clone().add(BROLL_ORIGIN),
-      camLook: set.camLook.clone().add(BROLL_ORIGIN)
+      camLook: set.camLook.clone().add(BROLL_ORIGIN),
+      fov: set.fov || 50
     };
   }
 

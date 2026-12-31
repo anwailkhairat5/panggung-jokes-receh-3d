@@ -97,6 +97,15 @@
         <div id="gift-alert-sub" class="gift-alert-sub">Penonton maju ke urutan paling depan!</div>
       </div>
 
+      <!-- NEW FOLLOWER CELEBRATION TOAST (Visible on Stage & ?obs=1!) -->
+      <div id="follow-alert" class="follow-alert hidden" aria-live="polite">
+        <div id="follow-alert-avatar" class="follow-alert-avatar">F</div>
+        <div class="follow-alert-body">
+          <div id="follow-alert-title" class="follow-alert-title">🎉 @follower BARU FOLLOW!</div>
+          <div id="follow-alert-sub" class="follow-alert-sub">Makasih sudah follow! Kirim jokes recehmu di komentar!</div>
+        </div>
+      </div>
+
       <!-- ANTI-REPRODUCED LIVE PROOF FEED (Visible on Stage & ?obs=1 — Real-Time Incoming Chat/Like/Gift Proof!) -->
       <div id="live-proof-feed" class="live-proof-feed hidden" aria-live="polite">
         <div class="lpf-head">
@@ -366,6 +375,7 @@
                   <input id="inp-sim-comment" type="text" placeholder="Ketik jokes receh simulasi..." />
                   <button id="btn-sim-random" class="spa-btn secondary sm" title="Ambil contoh jokes acak">🎲</button>
                   <button id="btn-sim-send" class="spa-btn primary sm">🚀 Kirim</button>
+                  <button id="btn-sim-follow" class="spa-btn secondary sm" title="Tes Notifikasi & SFX Follow Baru">👤 Tes Follow</button>
                 </div>
                 <div id="sim-feedback" class="mini-note"></div>
               </div>
@@ -479,10 +489,22 @@
                 <div class="sfx-grid">
                   <button class="sfx-pad" data-sfx="ba_dum_tss">🥁 Ba Dum Tss</button>
                   <button class="sfx-pad" data-sfx="laugh_crowd">😂 Ngakak</button>
+                  <button class="sfx-pad" data-sfx="applause">👏 Tepuk Tangan</button>
                   <button class="sfx-pad" data-sfx="cricket_garing">🦗 Jangkrik</button>
-                  <button class="sfx-pad" data-sfx="buzzer_red">🚨 Buzzer Merah</button>
+                  <button class="sfx-pad" data-sfx="buzzer_red">🔴 Buzzer Merah</button>
+                  <button class="sfx-pad" data-sfx="buzzer_green">🟢 Buzzer Hijau</button>
                   <button class="sfx-pad" data-sfx="golden_siren">🏆 Golden Buzzer</button>
                   <button class="sfx-pad" data-sfx="tomato_splat">🍅 Lempar Tomat</button>
+                  <button class="sfx-pad" data-sfx="follow_alert">👤 Follow Alert</button>
+                  <button class="sfx-pad" data-sfx="drum_roll">🪘 Drum Roll</button>
+                  <button class="sfx-pad" data-sfx="airhorn_mlg">📯 Airhorn Hype</button>
+                  <button class="sfx-pad" data-sfx="sad_trombone">🎺 Womp-Womp</button>
+                  <button class="sfx-pad" data-sfx="vine_boom">💥 Vine Boom</button>
+                  <button class="sfx-pad" data-sfx="crowd_gasp">😱 Kaget (Gasp)</button>
+                  <button class="sfx-pad" data-sfx="crowd_boo">👎 Sorak Booo</button>
+                  <button class="sfx-pad" data-sfx="record_scratch">💿 Record Scratch</button>
+                  <button class="sfx-pad" data-sfx="bruh_bonk">🔨 Bonk!</button>
+                  <button class="sfx-pad" data-sfx="cash_register">💰 Cha-Ching!</button>
                 </div>
               </div>
 
@@ -728,8 +750,9 @@
 
                 <div class="studio-action-row" style="margin-top:10px;">
                   <button id="btn-save-bot-judge" class="spa-btn primary sm">💾 Simpan &amp; Terapkan Bot Juri Ini</button>
-                  <button id="btn-test-cricket-vfx" class="spa-btn secondary sm">🦗 Tes Animasi Jangkrik</button>
-                  <button id="btn-test-tomato-vfx" class="spa-btn secondary sm">🍅 Tes Lempar Tomat</button>
+                  <button id="btn-test-cricket-vfx" class="spa-btn secondary sm">🦗 Tes Jangkrik</button>
+                  <button id="btn-test-tomato-vfx" class="spa-btn secondary sm">🍅 Tes Tomat</button>
+                  <button id="btn-test-trophy-vfx" class="spa-btn secondary sm">🏆 Tes Piala 3D</button>
                 </div>
               </div>
             </div>

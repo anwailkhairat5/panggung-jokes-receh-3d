@@ -612,7 +612,48 @@ export class TikTokBridge {
       } catch (_) {}
     };
     if (WebcastEvent.MEMBER) conn.on(WebcastEvent.MEMBER, emitActiveSignal("member"));
-    if (WebcastEvent.FOLLOW) conn.on(WebcastEvent.FOLLOW, emitActiveSignal("follow"));
+    if (WebcastEvent.FOLLOW) {
+      conn.on(WebcastEvent.FOLLOW, (data) => {
+        if (!isActive()) return;
+        try {
+          markPacket();
+          const user = extractUser(data);
+          this.onEvent({
+            type: "tiktok_follow",
+            payload: {
+              username: user.username,
+              nickname: user.nickname,
+              avatar: user.avatar,
+              timestamp: Date.now()
+            }
+          });
+          this.onEvent({
+            type: "tiktok_viewer_active",
+            payload: { username: user.username, source: "follow", timestamp: Date.now() }
+          });
+        } catch (_) {}
+      });
+    }
+    if (WebcastEvent.SOCIAL) {
+      conn.on(WebcastEvent.SOCIAL, (data) => {
+        if (!isActive()) return;
+        try {
+          const dt = String(data?.displayType || data?.label || "").toLowerCase();
+          if (!dt.includes("follow")) return;
+          markPacket();
+          const user = extractUser(data);
+          this.onEvent({
+            type: "tiktok_follow",
+            payload: {
+              username: user.username,
+              nickname: user.nickname,
+              avatar: user.avatar,
+              timestamp: Date.now()
+            }
+          });
+        } catch (_) {}
+      });
+    }
     if (WebcastEvent.SHARE) conn.on(WebcastEvent.SHARE, emitActiveSignal("share"));
 
     conn.on(WebcastEvent.ROOM_USER, (data) => {

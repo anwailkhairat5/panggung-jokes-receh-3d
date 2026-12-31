@@ -1888,3 +1888,84 @@ body.obs-mode .joke-cta-ticker {
   border-width: 0.25cqw;
   background: rgba(10, 6, 22, 0.8);
 }
+
+/* ============================================================================
+   NEW FOLLOWER CELEBRATION TOAST (Visible on Stage & ?obs=1!)
+   ============================================================================ */
+.follow-alert {
+  position: absolute;
+  top: 96px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 34;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(440px, 86vw);
+  padding: 9px 14px;
+  border-radius: 16px;
+  border: 1.5px solid rgba(244, 114, 182, 0.82);
+  background: linear-gradient(135deg, rgba(28, 10, 44, 0.94), rgba(64, 12, 54, 0.92));
+  box-shadow: 0 10px 28px rgba(236, 72, 153, 0.35), 0 4px 14px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  animation: followToastPop 0.38s cubic-bezier(0.22, 1.35, 0.36, 1) both;
+}
+.follow-alert.hidden { display: none !important; }
+@keyframes followToastPop {
+  0% { opacity: 0; transform: translate(-50%, -14px) scale(0.86); }
+  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+.follow-alert-avatar {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid #f472b6;
+  background: linear-gradient(135deg, #ec4899, #8b5cf6);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.follow-alert-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.follow-alert-body { min-width: 0; }
+.follow-alert-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #fbcfe8;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.follow-alert-sub {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fef08a;
+  margin-top: 2px;
+}
+body.obs-mode .follow-alert {
+  top: 27cqw;
+  max-width: 86cqw;
+  padding: 1.8cqw 2.8cqw;
+  border-radius: 3cqw;
+  gap: 2.2cqw;
+}
+body.obs-mode .follow-alert-avatar {
+  width: 7.4cqw;
+  height: 7.4cqw;
+  font-size: 3.1cqw;
+}
+body.obs-mode .follow-alert-title { font-size: 2.9cqw; }
+body.obs-mode .follow-alert-sub { font-size: 2.15cqw; }
+.lpf-row.follow { color: #f472b6; font-weight: 800; }

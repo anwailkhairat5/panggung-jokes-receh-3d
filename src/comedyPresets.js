@@ -367,11 +367,22 @@ export const AUDIO_EVENT_SLOTS = [
   { id: "cricket_garing",   category: "sfx", icon: "🦗", label: "Jangkrik / Garing" },
   { id: "ba_dum_tss",       category: "sfx", icon: "🥁", label: "Ba-Dum-Tss (Rimshot)" },
   { id: "applause",         category: "sfx", icon: "👏", label: "Tepuk Tangan" },
+  { id: "follow_alert",     category: "sfx", icon: "👤", label: "Notifikasi Follow Baru" },
   { id: "gift_alert",       category: "sfx", icon: "🎁", label: "Notifikasi Gift" },
-  { id: "golden_siren",     category: "sfx", icon: "🏆", label: "Golden Buzzer" },
+  { id: "golden_siren",     category: "sfx", icon: "🏆", label: "Golden Buzzer / Piala" },
   { id: "sultan_overdrive", category: "sfx", icon: "💎", label: "Sultan Takeover" },
   { id: "buzzer_red",       category: "sfx", icon: "🔴", label: "Buzzer Merah" },
-  { id: "tomato_splat",     category: "sfx", icon: "🍅", label: "Lempar Tomat" }
+  { id: "buzzer_green",     category: "sfx", icon: "🟢", label: "Buzzer Hijau / Setuju" },
+  { id: "tomato_splat",     category: "sfx", icon: "🍅", label: "Lempar Tomat" },
+  { id: "drum_roll",        category: "sfx", icon: "🪘", label: "Drum Roll (Tegang)" },
+  { id: "airhorn_mlg",      category: "sfx", icon: "📯", label: "Airhorn / Hype Horn" },
+  { id: "sad_trombone",     category: "sfx", icon: "🎺", label: "Sad Trombone (Womp-Womp)" },
+  { id: "vine_boom",        category: "sfx", icon: "💥", label: "Vine Boom / Plot Twist" },
+  { id: "crowd_gasp",       category: "sfx", icon: "😱", label: "Penonton Kaget (Gasp!)" },
+  { id: "crowd_boo",        category: "sfx", icon: "👎", label: "Penonton Soraki (Booo!)" },
+  { id: "record_scratch",   category: "sfx", icon: "💿", label: "Record Scratch (Stop!)" },
+  { id: "bruh_bonk",        category: "sfx", icon: "🔨", label: "Bonk / Kartun Kepentok" },
+  { id: "cash_register",    category: "sfx", icon: "💰", label: "Cha-Ching! (Koin Sultan)" }
 ];
 
 // Exact 9-Tier Cumulative Gift Coin Privilege System (+1 to 500++ Sultan God Tier Overdrive!)

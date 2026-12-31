@@ -111,6 +111,10 @@ const scoreVerdictBanner = $("score-verdict-banner");
 const giftAlert = $("gift-alert");
 const giftAlertTitle = $("gift-alert-title");
 const giftAlertSub = $("gift-alert-sub");
+const followAlert = $("follow-alert");
+const followAlertAvatar = $("follow-alert-avatar");
+const followAlertTitle = $("follow-alert-title");
+const followAlertSub = $("follow-alert-sub");
 
 // ============================================================================
 // WEBRTC AUDIO-ONLY P2P ENGINE (Receives HP Judges + Sends PC Host Mic!)
@@ -323,6 +327,9 @@ function renderLiveProofFeed() {
     if (it.kind === "like") {
       return `<div class="lpf-row like"><span class="lpf-ts">${ts}</span>❤️ <span class="lpf-u">@${u}</span> ${t}</div>`;
     }
+    if (it.kind === "follow") {
+      return `<div class="lpf-row follow"><span class="lpf-ts">${ts}</span>🎉 <span class="lpf-u">@${u}</span> ${t}</div>`;
+    }
     if (it.kind === "join") {
       return `<div class="lpf-row"><span class="lpf-ts">${ts}</span>👋 <span class="lpf-u">@${u}</span> ${t}</div>`;
     }
@@ -455,6 +462,26 @@ function setResponsiveTextClass(el, text) {
   const len = String(text || "").length;
   if (len > 115) el.classList.add("is-xlong");
   else if (len > 62) el.classList.add("is-long");
+}
+
+function showFollowToast({ username = "penonton", nickname = "", avatar = "" } = {}) {
+  if (!followAlert) return;
+  const handle = `@${String(username || nickname || "penonton").replace(/^@/, "")}`;
+  const display = nickname && nickname.toLowerCase() !== String(username || "").toLowerCase()
+    ? `${nickname} (${handle})`
+    : handle;
+  if (followAlertAvatar) {
+    const initChar = escapeHtml((nickname || username || "F").trim().charAt(0).toUpperCase() || "F");
+    const src = avatar && /^https?:\/\//i.test(avatar) ? `/api/avatar-proxy?url=${encodeURIComponent(avatar)}` : "";
+    followAlertAvatar.innerHTML = src
+      ? `<span>${initChar}</span><img src="${src}" alt="" onerror="this.remove();" />`
+      : `<span>${initChar}</span>`;
+  }
+  if (followAlertTitle) followAlertTitle.textContent = `🎉 ${display} BARU FOLLOW!`;
+  if (followAlertSub) followAlertSub.textContent = "Makasih sudah follow! Kirim jokes recehmu di komentar!";
+  followAlert.classList.remove("hidden");
+  clearTimeout(showFollowToast._t);
+  showFollowToast._t = setTimeout(() => followAlert.classList.add("hidden"), 3800);
 }
 
 function showGiftToast({ title, subtitle, godTier = false }) {
@@ -802,6 +829,11 @@ function applyMasterShowCue(cue = {}) {
       audio.playSfx("tomato_splat");
       stage.setCameraShot(stage.contestant ? "contestant_closeup" : "wide_stage", { duration: 0.55, _fromSync: true });
       stage.spawnTomatoRain(4);
+    } else if (cue.kind === "trophy") {
+      stage.showBRoll("golden_trophy");
+      audio.playSfx("golden_siren", { keepOverlap: true });
+      clearTimeout(applyMasterShowCue._trophyT);
+      applyMasterShowCue._trophyT = setTimeout(() => stage.hideBRoll("wide_stage"), 3800);
     }
     return;
   }
@@ -2116,6 +2148,11 @@ function bindAllSpaUiControls() {
     socket?.emit("show_cue", { type: "test_vfx", kind: "tomato" });
     applyMasterShowCue({ type: "test_vfx", kind: "tomato" });
   });
+  $("btn-test-trophy-vfx")?.addEventListener("click", () => {
+    $("hamburger-modal")?.classList.add("hidden");
+    socket?.emit("show_cue", { type: "test_vfx", kind: "trophy" });
+    applyMasterShowCue({ type: "test_vfx", kind: "trophy" });
+  });
 
   // --- HAMBURGER FOOTER SHORTCUTS ---
   $("btn-menu-edit-char")?.addEventListener("click", () => {
@@ -2190,6 +2227,15 @@ function bindAllSpaUiControls() {
   $("btn-sim-random")?.addEventListener("click", () => {
     const pick = SIMULATOR_JOKE_SAMPLES[Math.floor(Math.random() * SIMULATOR_JOKE_SAMPLES.length)];
     if ($("inp-sim-comment") && pick) $("inp-sim-comment").value = pick.comment;
+  });
+  $("btn-sim-follow")?.addEventListener("click", () => {
+    const nickname = $("inp-sim-nick")?.value.trim() || "Penggemar Receh";
+    const username = $("inp-sim-user")?.value.trim().replace(/^@/, "") || "follower_baru";
+    fetch("/api/simulate/follow", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nickname, username })
+    }).catch(() => {});
   });
   $("btn-sim-send")?.addEventListener("click", async () => {
     const nickname = $("inp-sim-nick")?.value.trim() || "Penonton";
@@ -2717,6 +2763,12 @@ function connectSocketIO() {
   });
 
   socket.on("live_activity", (item) => pushLiveProofItem(item));
+  socket.on("follow_event", (f) => {
+    if (!f) return;
+    showFollowToast(f);
+    audio.playSfx("follow_alert", { keepOverlap: true });
+    stage.spawnConfettiBurst(16);
+  });
   socket.on("live_activity_reset", () => {
     liveProofFeedBuffer.length = 0;
     updateLiveProofStats({ viewerCount: 0, totalLikes: 0 });

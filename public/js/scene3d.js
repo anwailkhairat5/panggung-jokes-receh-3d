@@ -2941,7 +2941,8 @@ export class ComedyStage3D {
   showBRoll(variantName) {
     const view = this.brollStudio.activate(variantName);
     if (view) {
-      this.cameraDirector.snapTo(view.camPos, view.camLook, 38);
+      const fov = this.getAspectAdjustedFov(view.fov || 50);
+      this.cameraDirector.snapTo(view.camPos, view.camLook, fov);
     }
   }
 
