@@ -77,7 +77,7 @@ const CERT_IP_META_PATH = path.join(CERTS_DIR, "san-ip.txt");
 const UPLOAD_AUDIO_DIR = IS_WRITABLE_ROOT
   ? BUNDLED_AUDIO_DIR
   : path.join(DATA_DIR, "uploads", "audio");
-const SERVER_BUILD_ID = `jokes-receh-v8.25-${Date.now().toString(36)}`;
+const SERVER_BUILD_ID = `jokes-receh-v8.26-${Date.now().toString(36)}`;
 
 // Process-level crash shields so a viral crowd / transient network glitch NEVER kills the LIVE server!
 process.on("unhandledRejection", (reason) => {
@@ -127,6 +127,16 @@ const DEFAULT_CONFIG = {
   adminMicSensitivity: 1.4,
   showLiveTelemetry: true,  // Clean compact date/clock + audio visualizer inside top bar
   showLiveActivityFeed: true, // Anti-Reproduced LIVE Proof: Real-time scrolling TikTok Chat/Like/Gift feed on stage!
+  desktopMonitorVoiceWithObs: false, // Anti-Echo: Mute Desktop WebRTC playback when OBS ?obs=1 already plays it on PC!
+  obsUiLayout: {
+    topBanner: { scale: 1, x: 0, y: 0 },
+    liveFeed: { scale: 1, x: 0, y: 0 },
+    jokeCard: { scale: 1, x: 0, y: 0 },
+    judgeSpeech: { scale: 1, x: 0, y: 0 },
+    scoreboard: { scale: 1, x: 0, y: 0 },
+    giftAlert: { scale: 1, x: 0, y: 0 },
+    previewDummy: false
+  },
   showTopBanner: true,
   showViewerAvatar: true,
   showViewerUsername: true,
@@ -1653,7 +1663,12 @@ io.on("connection", (socket) => {
       currentContestant: stageState.current
     };
     socket.emit("judge_joined_ok", res);
-    socket.broadcast.emit("rtc_peer_joined", { socketId: socket.id, role: peerMeta.get(socket.id)?.role || "juri", isHost: Boolean(isHost) });
+    socket.broadcast.emit("rtc_peer_joined", {
+      socketId: socket.id,
+      role: peerMeta.get(socket.id)?.role || "juri",
+      isObs: Boolean(peerMeta.get(socket.id)?.isObs),
+      isHost: Boolean(isHost)
+    });
     if (typeof ack === "function") ack(res);
   });
 

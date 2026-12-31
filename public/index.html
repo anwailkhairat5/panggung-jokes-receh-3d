@@ -36,6 +36,7 @@
           <!-- Left Controls (Hidden in OBS & Main Menu) -->
           <div id="ingame-corner-bar" class="ingame-corner-left hidden">
             <button id="btn-open-hamburger" class="corner-icon-btn" title="Menu & Pengaturan (☰)">☰ <span>Menu</span></button>
+            <button id="btn-open-obs-layout" class="corner-icon-btn subtle" title="Atur Skala & Posisi UI OBS / TikTok">📐 <span>Layout</span></button>
             <button id="btn-toggle-hud" class="corner-icon-btn subtle" title="Mode Bersih (Sembunyikan HUD)">👁️ <span>Bersih</span></button>
           </div>
 
@@ -457,6 +458,10 @@
                   <span>🎙️ Mode Mic Host (Kecilkan BGM Otomatis)</span>
                   <input id="chk-host-mic-duck" type="checkbox" />
                 </label>
+                <label class="toggle-row">
+                  <span>🎧 Pantau Suara Juri di Desktop saat OBS Aktif <small>(Matikan jika OBS sudah bunyi agar anti-echo!)</small></span>
+                  <input id="chk-desktop-monitor-voice" type="checkbox" />
+                </label>
               </div>
 
               <div class="set-box">
@@ -746,6 +751,58 @@
                   <span>🛡️ Tampilkan Feed Live Chat / Like / Gift di Layar (Anti-Reproduced Proof)</span>
                   <input id="chk-show-activity-feed" type="checkbox" checked />
                 </label>
+              </div>
+
+              <!-- OBS / TIKTOK LIVE UI SCALE & POSITION EDITOR (Real-Time Sync to ?obs=1!) -->
+              <div class="set-box obs-layout-box">
+                <div class="set-box-head">
+                  <strong>📐 Editor Skala &amp; Posisi UI OBS / TikTok LIVE</strong>
+                  <button id="btn-obs-layout-reset-all" class="spa-btn secondary xs">♻️ Reset Semua</button>
+                </div>
+                <div class="mini-note" style="margin-bottom:8px;">
+                  Atur ukuran &amp; posisi tiap elemen UI langsung secara real-time di layar OBS / TikTok LIVE Studio (<code>?obs=1</code>).
+                </div>
+
+                <label class="toggle-row" style="margin-bottom:8px;">
+                  <span>👁️ Tampilkan Semua Kartu Dummy (Preview Tata Letak di OBS &amp; Desktop)</span>
+                  <input id="chk-obs-layout-preview" type="checkbox" />
+                </label>
+
+                <div class="obs-el-tabs" id="obs-el-tabs">
+                  <button type="button" class="obs-el-tab active" data-obs-el="topBanner">📢 Banner Atas</button>
+                  <button type="button" class="obs-el-tab" data-obs-el="liveFeed">🛡️ Live Feed</button>
+                  <button type="button" class="obs-el-tab" data-obs-el="jokeCard">💬 Kartu Jokes</button>
+                  <button type="button" class="obs-el-tab" data-obs-el="judgeSpeech">🎙️ Dialog Juri</button>
+                  <button type="button" class="obs-el-tab" data-obs-el="scoreboard">🏆 Papan Skor</button>
+                  <button type="button" class="obs-el-tab" data-obs-el="giftAlert">🎁 Alert Gift</button>
+                </div>
+
+                <div class="obs-sliders-card">
+                  <div class="slider-row">
+                    <div class="slider-head">
+                      <span>🔍 Skala / Ukuran (<strong id="obs-el-active-lbl">Banner Atas</strong>)</span>
+                      <strong id="val-obs-scale">100%</strong>
+                    </div>
+                    <input id="rng-obs-scale" type="range" min="0.50" max="1.50" step="0.02" value="1.00" />
+                  </div>
+                  <div class="slider-row">
+                    <div class="slider-head">
+                      <span>↔️ Posisi Horizontal (Kiri / Kanan)</span>
+                      <strong id="val-obs-x">0</strong>
+                    </div>
+                    <input id="rng-obs-x" type="range" min="-40" max="40" step="1" value="0" />
+                  </div>
+                  <div class="slider-row">
+                    <div class="slider-head">
+                      <span>↕️ Posisi Vertikal (Atas / Bawah)</span>
+                      <strong id="val-obs-y">0</strong>
+                    </div>
+                    <input id="rng-obs-y" type="range" min="-60" max="60" step="1" value="0" />
+                  </div>
+                  <div class="studio-action-row" style="margin-top:6px;">
+                    <button type="button" id="btn-obs-layout-reset-one" class="spa-btn secondary xs">↩️ Reset Elemen Ini</button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

@@ -22,6 +22,8 @@ export class LiveMicVoiceEngine {
     myPeerId = () => null,
     sendSignal = () => {},
     shouldPlayRemoteAudio = () => true,
+    receiveOnly = false,
+    antiEchoDuck = false,
     onLocalMouth = () => {},
     onStatusChange = () => {},
     onPeersChange = () => {}
@@ -29,9 +31,13 @@ export class LiveMicVoiceEngine {
     this.getMyPeerId = myPeerId;
     this.sendSignal = sendSignal;
     this.shouldPlayRemoteAudio = shouldPlayRemoteAudio;
+    this.receiveOnly = Boolean(receiveOnly);
+    this.antiEchoDuck = Boolean(antiEchoDuck);
     this.onLocalMouth = onLocalMouth;
     this.onStatusChange = onStatusChange;
     this.onPeersChange = onPeersChange;
+    this._remoteDuckUntil = 0;
+    this._remoteGainFactor = 1.0;
 
     this.audioCtx = null;
     this.localStream = null;
@@ -74,12 +80,13 @@ export class LiveMicVoiceEngine {
   resumeAllRemoteAudio() {
     try { this.ensureAudioContext(); } catch (_) {}
     const play = this.shouldPlayRemoteAudio();
-    for (const entry of this.peers.values()) {
-      if (entry.audioEl) {
-        entry.audioEl.muted = !play;
-        if (play && entry.audioEl.paused && entry.audioEl.srcObject) {
-          entry.audioEl.play().catch(() => {});
-        }
+    for (const [peerId, entry] of this.peers.entries()) {
+      if (!entry.audioEl) continue;
+      const allow = play && !entry.isObsPeer && peerId !== this.getMyPeerId();
+      entry.audioEl.muted = !allow;
+      entry.audioEl.volume = allow ? this._remoteGainFactor : 0;
+      if (allow && entry.audioEl.paused && entry.audioEl.srcObject) {
+        entry.audioEl.play().catch(() => {});
       }
     }
   }
@@ -147,6 +154,9 @@ export class LiveMicVoiceEngine {
 
   async startMic() {
     this.resumeAllRemoteAudio();
+    if (this.receiveOnly) {
+      return { ok: false, error: "OBS mode bersifat receive-only (tanpa mic)." };
+    }
     if (this.localStream && this.micActive) {
       this.setMuted(false);
       await this._bindLocalTrackToAllPeers();
@@ -158,11 +168,16 @@ export class LiveMicVoiceEngine {
       return { ok: false, error: errMsg, insecureContext: !window.isSecureContext };
     }
     try {
+      // Force full hardware AEC + Noise Suppression + AGC on mobile & desktop browsers!
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
+          googEchoCancellation: true,
+          googAutoGainControl: true,
+          googNoiseSuppression: true,
+          googHighpassFilter: true,
           channelCount: 1
         },
         video: false
@@ -179,6 +194,7 @@ export class LiveMicVoiceEngine {
         analyser.fftSize = 256;
         analyser.smoothingTimeConstant = 0.58;
         src.connect(analyser);
+        // Zero-gain guard: explicitly NOT connected to ctx.destination!
         this.localAnalyser = analyser;
         this.localFreqData = new Uint8Array(analyser.frequencyBinCount);
         this.localTimeData = new Uint8Array(analyser.fftSize);
@@ -259,6 +275,23 @@ export class LiveMicVoiceEngine {
       if (this.smoothedAmp < 0.015) this.smoothedAmp = 0;
 
       const speaking = this.smoothedAmp > 0.065;
+      // Anti-Acoustic-Echo Ducking (Mobile /juri & /host): softly attenuate incoming peer audio ONLY while
+      // local user is actively speaking so speaker-bleed from PC Host NEVER bounces back as an echo!
+      if (this.antiEchoDuck) {
+        if (this.micActive && !this.localMuted && speaking) {
+          this._remoteDuckUntil = now + 340;
+        }
+        const targetGain = now < this._remoteDuckUntil ? 0.16 : 1.0;
+        if (Math.abs(targetGain - this._remoteGainFactor) > 0.01) {
+          this._remoteGainFactor += (targetGain - this._remoteGainFactor) * (targetGain < this._remoteGainFactor ? 0.45 : 0.14);
+          const play = this.shouldPlayRemoteAudio();
+          for (const [pid, entry] of this.peers.entries()) {
+            if (!entry.audioEl || entry.isObsPeer || pid === this.getMyPeerId()) continue;
+            entry.audioEl.volume = play ? Math.max(0, Math.min(1, this._remoteGainFactor)) : 0;
+          }
+        }
+      }
+
       const shouldRelay = (now - this.lastSentMs >= 33) && (Math.abs(this.smoothedAmp - this.lastSentAmp) > 0.018 || (this.smoothedAmp === 0 && this.lastSentAmp > 0));
       if (shouldRelay) {
         this.lastSentMs = now;
@@ -324,14 +357,25 @@ export class LiveMicVoiceEngine {
     return null;
   }
 
-  _getOrCreatePeer(remotePeerId) {
-    if (this.peers.has(remotePeerId)) return this.peers.get(remotePeerId);
+  _getOrCreatePeer(remotePeerId, meta = {}) {
+    if (this.peers.has(remotePeerId)) {
+      const existing = this.peers.get(remotePeerId);
+      if (meta && typeof meta.isObs === "boolean") {
+        existing.isObsPeer = meta.isObs;
+        if (existing.isObsPeer && existing.audioEl) {
+          existing.audioEl.muted = true;
+          existing.audioEl.volume = 0;
+        }
+      }
+      return existing;
+    }
 
     const pc = new RTCPeerConnection(RTC_CONFIG);
     const entry = {
       pc,
       audioEl: null,
       remoteStreamId: null,
+      isObsPeer: Boolean(meta?.isObs),
       analyser: null,
       freqData: null,
       makingOffer: false,
@@ -417,15 +461,15 @@ export class LiveMicVoiceEngine {
       entry.makingOffer = true;
       entry.offeredOnce = true;
 
-      // Offerer creates EXACTLY ONE bidirectional audio transceiver (mid: "0")
+      // Offerer creates EXACTLY ONE audio transceiver (mid: "0"); OBS is strictly recvonly!
       let tx = (pc.getTransceivers?.() || []).find((t) => !t.stopped);
       if (!tx) {
-        const track = this._getLiveAudioTrack();
-        const init = { direction: "sendrecv" };
+        const track = this.receiveOnly ? null : this._getLiveAudioTrack();
+        const init = { direction: this.receiveOnly ? "recvonly" : "sendrecv" };
         if (track && this.localStream) init.streams = [this.localStream];
         tx = pc.addTransceiver("audio", init);
         if (track) await tx.sender.replaceTrack(track);
-      } else {
+      } else if (!this.receiveOnly) {
         await this._bindLocalTrackToEntry(entry);
       }
 
@@ -442,8 +486,26 @@ export class LiveMicVoiceEngine {
   }
 
   _attachRemoteStream(remotePeerId, entry, stream, track = null) {
-    // STRICT MIX-MINUS GUARD: Never play back our own peer ID or local mic stream on our own speaker!
-    if (!stream || remotePeerId === this.getMyPeerId() || (this.localStream && stream.id === this.localStream.id)) {
+    // STRICT MIX-MINUS GUARD: Never play back our own peer ID, local stream, local mic track, or OBS peer!
+    const myId = this.getMyPeerId();
+    const localTrackIds = new Set((this.localStream?.getAudioTracks?.() || []).map((t) => t.id));
+    const hasLocalTrack = Boolean(
+      (track && localTrackIds.has(track.id)) ||
+      (stream?.getAudioTracks?.() || []).some((t) => localTrackIds.has(t.id))
+    );
+    if (!stream || !remotePeerId || remotePeerId === myId || (this.localStream && stream.id === this.localStream.id) || hasLocalTrack) {
+      if (entry.audioEl) {
+        entry.audioEl.muted = true;
+        entry.audioEl.volume = 0;
+      }
+      return;
+    }
+
+    if (entry.isObsPeer) {
+      if (entry.audioEl) {
+        entry.audioEl.muted = true;
+        entry.audioEl.volume = 0;
+      }
       return;
     }
 
@@ -462,8 +524,8 @@ export class LiveMicVoiceEngine {
     if (needRebind) {
       entry.audioEl.srcObject = stream;
     }
-    entry.audioEl.volume = 1.0;
-    const play = this.shouldPlayRemoteAudio();
+    const play = this.shouldPlayRemoteAudio() && !entry.isObsPeer && remotePeerId !== myId;
+    entry.audioEl.volume = play ? this._remoteGainFactor : 0;
     entry.audioEl.muted = !play;
     if (play) {
       entry.audioEl.play().catch(() => {});
@@ -472,8 +534,9 @@ export class LiveMicVoiceEngine {
     if (track) {
       track.onunmute = () => {
         if (!entry.audioEl) return;
-        const allow = this.shouldPlayRemoteAudio();
+        const allow = this.shouldPlayRemoteAudio() && !entry.isObsPeer && remotePeerId !== this.getMyPeerId();
         entry.audioEl.muted = !allow;
+        entry.audioEl.volume = allow ? this._remoteGainFactor : 0;
         if (allow && entry.audioEl.paused) {
           entry.audioEl.play().catch(() => {});
         }
@@ -496,19 +559,21 @@ export class LiveMicVoiceEngine {
 
   syncRemotePlaybackMute() {
     const play = this.shouldPlayRemoteAudio();
-    for (const entry of this.peers.values()) {
-      if (entry.audioEl) {
-        entry.audioEl.muted = !play;
-        if (play && entry.audioEl.paused && entry.audioEl.srcObject) {
-          entry.audioEl.play().catch(() => {});
-        }
+    const myId = this.getMyPeerId();
+    for (const [peerId, entry] of this.peers.entries()) {
+      if (!entry.audioEl) continue;
+      const allow = play && !entry.isObsPeer && peerId !== myId;
+      entry.audioEl.muted = !allow;
+      entry.audioEl.volume = allow ? this._remoteGainFactor : 0;
+      if (allow && entry.audioEl.paused && entry.audioEl.srcObject) {
+        entry.audioEl.play().catch(() => {});
       }
     }
   }
 
-  async connectToPeer(remotePeerId) {
+  async connectToPeer(remotePeerId, meta = {}) {
     if (!remotePeerId || remotePeerId === this.getMyPeerId()) return;
-    const entry = this._getOrCreatePeer(remotePeerId);
+    const entry = this._getOrCreatePeer(remotePeerId, meta);
     const pc = entry.pc;
 
     // Already connected -> just make sure local track is bound (0ms replaceTrack, no renegotiation!)
@@ -581,14 +646,19 @@ export class LiveMicVoiceEngine {
           await pc.setRemoteDescription(desc);
 
           // Bind our active local mic track onto the ONE offer-created transceiver (mid: "0") BEFORE creating answer!
+          // If this peer is OBS (receiveOnly), keep direction strictly "recvonly"!
           const tx = (pc.getTransceivers?.() || []).find((t) => !t.stopped);
           if (tx) {
-            if (tx.direction !== "sendrecv") {
-              try { tx.direction = "sendrecv"; } catch (_) {}
-            }
-            const track = this._getLiveAudioTrack();
-            if (track && tx.sender.track !== track) {
-              try { await tx.sender.replaceTrack(track); } catch (_) {}
+            if (this.receiveOnly) {
+              try { tx.direction = "recvonly"; } catch (_) {}
+            } else {
+              if (tx.direction !== "sendrecv") {
+                try { tx.direction = "sendrecv"; } catch (_) {}
+              }
+              const track = this._getLiveAudioTrack();
+              if (track && tx.sender.track !== track) {
+                try { await tx.sender.replaceTrack(track); } catch (_) {}
+              }
             }
           }
 

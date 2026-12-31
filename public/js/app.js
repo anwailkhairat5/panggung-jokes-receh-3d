@@ -103,13 +103,15 @@ const giftAlertSub = $("gift-alert-sub");
 
 // ============================================================================
 // WEBRTC AUDIO-ONLY P2P ENGINE (Receives HP Judges + Sends PC Host Mic!)
+// Anti-Echo Rule: When OBS (?obs=1) is connected on the same PC, OBS plays remote voices cleanly
+// (receiveOnly: true) while Desktop mutes remote playback by default so voices NEVER double/echo!
 // ============================================================================
 const voiceEngine = new LiveMicVoiceEngine({
   myPeerId: () => socket?.id || null,
   sendSignal: (targetSocketId, signal) => socket?.emit("rtc_signal", { targetSocketId, signal }),
-  // Game-style open-mic voice: Desktop Host, OBS, /host & /juri ALL hear OTHER participants clearly,
-  // while strict Mix-Minus guarantees NOBODY ever hears their own mic on their own device!
-  shouldPlayRemoteAudio: () => true,
+  shouldPlayRemoteAudio: () => IS_OBS || obsCount === 0 || Boolean(appConfig.desktopMonitorVoiceWithObs),
+  receiveOnly: IS_OBS,
+  antiEchoDuck: !IS_OBS,
   onLocalMouth: (amp, speaking, shouldRelay) => {
     if (pcHostSeatedSlot >= 0) {
       stage.setLiveJudgeMouth(pcHostSeatedSlot, amp, speaking);
@@ -198,6 +200,7 @@ function setAppScreen(nextScreen) {
   $("pc-host-dock")?.classList.toggle("hidden", inMenu || IS_OBS || Boolean(DEBUG_POSE));
   $("stage-hud-top")?.classList.toggle("hidden", inMenu);
   if (inMenu) document.body.classList.remove("hud-hidden");
+  applyObsUiLayout(appConfig.obsUiLayout || {});
   stage.setMenuOrbitMode(inMenu);
   audio.setBgmScene(inMenu ? "menu" : "stage");
 }
@@ -477,6 +480,129 @@ function applyViewerDisplayPrefs() {
   const showUser = appConfig.showViewerUsername !== false;
   jokeAvatar?.classList.toggle("hidden", !showAv);
   jokeMeta?.classList.toggle("hidden", !showUser);
+}
+
+// ============================================================================
+// OBS / TIKTOK LIVE UI SCALE & POSITION LAYOUT MANAGER (Real-Time Synced!)
+// ============================================================================
+const OBS_LAYOUT_TARGETS = {
+  topBanner: { id: "broadcast-pill", label: "Banner Atas" },
+  liveFeed: { id: "live-proof-feed", label: "Live Feed" },
+  jokeCard: { id: "joke-card", label: "Kartu Jokes" },
+  judgeSpeech: { id: "judge-speech-box", label: "Dialog Juri" },
+  scoreboard: { id: "scoreboard-hud", label: "Papan Skor" },
+  giftAlert: { id: "gift-alert", label: "Alert Gift" }
+};
+let selectedObsLayoutKey = "topBanner";
+let _obsLayoutSaveTimer = null;
+let _obsDummyPreviewActive = false;
+
+function normalizeObsUiLayout(raw = {}) {
+  const out = { previewDummy: Boolean(raw?.previewDummy) };
+  for (const key of Object.keys(OBS_LAYOUT_TARGETS)) {
+    const it = (raw && typeof raw[key] === "object" && raw[key]) ? raw[key] : {};
+    out[key] = {
+      scale: Math.max(0.5, Math.min(1.5, Number(it.scale ?? 1) || 1)),
+      x: Math.max(-40, Math.min(40, Number(it.x ?? 0) || 0)),
+      y: Math.max(-60, Math.min(60, Number(it.y ?? 0) || 0))
+    };
+  }
+  return out;
+}
+
+function applyObsUiLayout(rawLayout = appConfig.obsUiLayout) {
+  const layout = normalizeObsUiLayout(rawLayout || {});
+  for (const [key, meta] of Object.entries(OBS_LAYOUT_TARGETS)) {
+    const el = $(meta.id);
+    if (!el) continue;
+    const cfg = layout[key];
+    el.style.setProperty("--obs-scale", String(cfg.scale));
+    el.style.setProperty("--obs-x", `${cfg.x}cqw`);
+    el.style.setProperty("--obs-y", `${cfg.y}cqw`);
+    el.classList.toggle("obs-layout-preview", Boolean(layout.previewDummy));
+  }
+
+  // Toggle dummy preview cards cleanly so Host can position ALL 6 elements on Desktop & OBS live!
+  const wantDummy = Boolean(layout.previewDummy) && (IS_OBS || appScreen !== "main_menu");
+  if (wantDummy && !_obsDummyPreviewActive) {
+    _obsDummyPreviewActive = true;
+    if (jokeCard?.classList.contains("hidden")) {
+      jokeCard.dataset.obsDummyShown = "1";
+      if (jokeMeta) jokeMeta.textContent = "Contoh Penonton (@contoh_live)";
+      if (jokeSetupEl) jokeSetupEl.textContent = "\"Kenapa ayam nyebrang jalan?\"";
+      if (jokePunchlineEl) {
+        jokePunchlineEl.textContent = "👉 \"Karena mau tes tata letak OBS!\"";
+        jokePunchlineEl.classList.remove("hidden");
+      }
+      jokeCard.classList.remove("hidden");
+    }
+    if (judgeSpeechBox?.classList.contains("hidden")) {
+      judgeSpeechBox.dataset.obsDummyShown = "1";
+      setJudgeContextChip("@contoh_live", "Kenapa ayam nyebrang jalan?");
+      if (judgeSpeakerName) judgeSpeakerName.textContent = "BANG BUDI";
+      if (judgeSpeakerRole) judgeSpeakerRole.textContent = "Si Receh • Skor 9/10";
+      if (judgeReplyText) judgeReplyText.textContent = "\"Wkwkwk tata letak OBS-nya udah pas banget nih!\"";
+      judgeSpeechBox.classList.remove("hidden");
+    }
+    if (scoreBoardHud?.classList.contains("hidden")) {
+      scoreBoardHud.dataset.obsDummyShown = "1";
+      renderScoreboardBoxes([
+        { name: "BANG BUDI", score: 9 },
+        { name: "BU SINTA", score: 7 },
+        { name: "OM DIKA", score: 8 }
+      ]);
+      if (scoreTotalText) scoreTotalText.textContent = "TOTAL 24/30 • RECEH 80%";
+      scoreBoardHud.classList.remove("hidden");
+    }
+    if (giftAlert?.classList.contains("hidden")) {
+      giftAlert.dataset.obsDummyShown = "1";
+      if (giftAlertTitle) giftAlertTitle.textContent = "💎 PREVIEW ALERT GIFT";
+      if (giftAlertSub) giftAlertSub.textContent = "Geser slider Posisi & Skala untuk mengatur letak alert!";
+      giftAlert.classList.remove("hidden");
+    }
+  } else if (!wantDummy && _obsDummyPreviewActive) {
+    _obsDummyPreviewActive = false;
+    for (const el of [jokeCard, judgeSpeechBox, scoreBoardHud, giftAlert]) {
+      if (el && el.dataset.obsDummyShown === "1") {
+        delete el.dataset.obsDummyShown;
+        el.classList.add("hidden");
+      }
+    }
+  }
+}
+
+function syncObsLayoutEditorControls() {
+  const layout = normalizeObsUiLayout(appConfig.obsUiLayout || {});
+  const cur = layout[selectedObsLayoutKey] || { scale: 1, x: 0, y: 0 };
+  const meta = OBS_LAYOUT_TARGETS[selectedObsLayoutKey] || OBS_LAYOUT_TARGETS.topBanner;
+
+  document.querySelectorAll("#obs-el-tabs .obs-el-tab").forEach((b) => {
+    b.classList.toggle("active", b.dataset.obsEl === selectedObsLayoutKey);
+  });
+  if ($("obs-el-active-lbl")) $("obs-el-active-lbl").textContent = meta.label;
+  if ($("rng-obs-scale")) $("rng-obs-scale").value = String(cur.scale.toFixed(2));
+  if ($("val-obs-scale")) $("val-obs-scale").textContent = `${Math.round(cur.scale * 100)}%`;
+  if ($("rng-obs-x")) $("rng-obs-x").value = String(cur.x);
+  if ($("val-obs-x")) $("val-obs-x").textContent = `${cur.x > 0 ? "+" : ""}${cur.x}`;
+  if ($("rng-obs-y")) $("rng-obs-y").value = String(cur.y);
+  if ($("val-obs-y")) $("val-obs-y").textContent = `${cur.y > 0 ? "+" : ""}${cur.y}`;
+  if ($("chk-obs-layout-preview")) $("chk-obs-layout-preview").checked = Boolean(layout.previewDummy);
+}
+
+function commitObsLayoutChange(nextLayout, immediate = false) {
+  appConfig = { ...appConfig, obsUiLayout: nextLayout };
+  applyObsUiLayout(nextLayout);
+  syncObsLayoutEditorControls();
+  clearTimeout(_obsLayoutSaveTimer);
+  const send = () => {
+    fetch("/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ obsUiLayout: nextLayout })
+    }).catch(() => {});
+  };
+  if (immediate) send();
+  else _obsLayoutSaveTimer = setTimeout(send, 85);
 }
 
 function renderScoreboardBoxes(list) {
@@ -1552,6 +1678,7 @@ function syncSettingsControlsFromConfig() {
   if ($("rng-sfx-vol")) $("rng-sfx-vol").value = String(sfxPct);
   if ($("val-sfx-vol")) $("val-sfx-vol").textContent = `${sfxPct}%`;
   if ($("chk-host-mic-duck")) $("chk-host-mic-duck").checked = Boolean(appConfig.hostMicMode);
+  if ($("chk-desktop-monitor-voice")) $("chk-desktop-monitor-voice").checked = Boolean(appConfig.desktopMonitorVoiceWithObs);
 
   if ($("sel-ai-provider")) $("sel-ai-provider").value = appConfig.aiProvider || "auto";
   if ($("sel-judge-countdown")) $("sel-judge-countdown").value = String(appConfig.judgingCountdownSec || 20);
@@ -1565,6 +1692,7 @@ function syncSettingsControlsFromConfig() {
   if ($("chk-show-banner")) $("chk-show-banner").checked = appConfig.showTopBanner !== false;
   if ($("chk-show-telemetry")) $("chk-show-telemetry").checked = appConfig.showLiveTelemetry !== false;
   if ($("chk-show-activity-feed")) $("chk-show-activity-feed").checked = appConfig.showLiveActivityFeed !== false;
+  syncObsLayoutEditorControls();
 
   if ($("inp-tiktok-user") && document.activeElement !== $("inp-tiktok-user")) {
     $("inp-tiktok-user").value = appConfig.tiktokUsername || "";
@@ -1761,6 +1889,13 @@ function bindAllSpaUiControls() {
   $("btn-open-hamburger")?.addEventListener("click", () => {
     $("hamburger-modal")?.classList.remove("hidden");
     renderMenuQueueList();
+  });
+  $("btn-open-obs-layout")?.addEventListener("click", () => {
+    openSettingsTab("display");
+    syncObsLayoutEditorControls();
+    setTimeout(() => {
+      document.querySelector(".obs-layout-box")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 90);
   });
   $("btn-toggle-hud")?.addEventListener("click", () => {
     document.body.classList.add("hud-hidden");
@@ -2081,6 +2216,10 @@ function bindAllSpaUiControls() {
     saveConfigPatch({ sfxVolume: pct / 100 });
   });
   $("chk-host-mic-duck")?.addEventListener("change", (e) => saveConfigPatch({ hostMicMode: e.target.checked }));
+  $("chk-desktop-monitor-voice")?.addEventListener("change", (e) => {
+    saveConfigPatch({ desktopMonitorVoiceWithObs: e.target.checked });
+    voiceEngine.syncRemotePlaybackMute();
+  });
   document.querySelectorAll(".sfx-pad[data-sfx]").forEach((b) => {
     b.addEventListener("click", () => {
       unlockAllAudio();
@@ -2156,6 +2295,40 @@ function bindAllSpaUiControls() {
   $("chk-show-activity-feed")?.addEventListener("change", (e) => {
     saveConfigPatch({ showLiveActivityFeed: e.target.checked });
     renderLiveProofFeed();
+  });
+
+  // --- OBS / TIKTOK LIVE UI SCALE & POSITION EDITOR ---
+  document.querySelectorAll("#obs-el-tabs .obs-el-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedObsLayoutKey = btn.dataset.obsEl || "topBanner";
+      syncObsLayoutEditorControls();
+    });
+  });
+  const onObsSliderInput = () => {
+    const layout = normalizeObsUiLayout(appConfig.obsUiLayout || {});
+    layout[selectedObsLayoutKey] = {
+      scale: Number($("rng-obs-scale")?.value ?? 1),
+      x: Number($("rng-obs-x")?.value ?? 0),
+      y: Number($("rng-obs-y")?.value ?? 0)
+    };
+    commitObsLayoutChange(layout, false);
+  };
+  $("rng-obs-scale")?.addEventListener("input", onObsSliderInput);
+  $("rng-obs-x")?.addEventListener("input", onObsSliderInput);
+  $("rng-obs-y")?.addEventListener("input", onObsSliderInput);
+  $("chk-obs-layout-preview")?.addEventListener("change", (e) => {
+    const layout = normalizeObsUiLayout(appConfig.obsUiLayout || {});
+    layout.previewDummy = Boolean(e.target.checked);
+    commitObsLayoutChange(layout, true);
+  });
+  $("btn-obs-layout-reset-one")?.addEventListener("click", () => {
+    const layout = normalizeObsUiLayout(appConfig.obsUiLayout || {});
+    layout[selectedObsLayoutKey] = { scale: 1, x: 0, y: 0 };
+    commitObsLayoutChange(layout, true);
+  });
+  $("btn-obs-layout-reset-all")?.addEventListener("click", () => {
+    const fresh = normalizeObsUiLayout({ previewDummy: false });
+    commitObsLayoutChange(fresh, true);
   });
 
   // --- PC HOST IN-GAME DOCK BUTTONS ---
@@ -2349,6 +2522,8 @@ function applyConfigFromServer(cfg) {
   if ($("banner-sub")) $("banner-sub").textContent = appConfig.showSubtitle || "LIVE STAND-UP COMEDY 3D";
   $("live-telemetry-row")?.classList.toggle("hidden", !IS_OBS && appConfig.showLiveTelemetry === false);
   $("broadcast-pill")?.classList.toggle("hidden", appConfig.showTopBanner === false);
+  applyObsUiLayout(appConfig.obsUiLayout || {});
+  voiceEngine.syncRemotePlaybackMute();
   renderLiveProofFeed();
   if (liveRoomState.mode !== "live_panel" && !DEBUG_POSE) {
     stage.syncJudgePanelLayout(getActiveAiRoster());
@@ -2641,18 +2816,18 @@ function connectSocketIO() {
   socket.on("rtc_peers_list", ({ peers }) => {
     for (const p of (peers || [])) {
       if (p.socketId && p.socketId !== socket.id && wantsVoicePeer(p.role, Boolean(p.isObs))) {
-        voiceEngine.connectToPeer(p.socketId);
+        voiceEngine.connectToPeer(p.socketId, { isObs: Boolean(p.isObs) });
       }
     }
   });
   socket.on("rtc_peer_joined", ({ socketId, role, isObs: peerIsObs }) => {
     if (socketId && socketId !== socket.id && wantsVoicePeer(role, Boolean(peerIsObs))) {
-      voiceEngine.connectToPeer(socketId);
+      voiceEngine.connectToPeer(socketId, { isObs: Boolean(peerIsObs) });
     }
   });
   socket.on("stage_peer_ready", ({ stageSocketId, isObs: peerIsObs }) => {
     if (stageSocketId && stageSocketId !== socket.id && wantsVoicePeer("stage", Boolean(peerIsObs))) {
-      voiceEngine.connectToPeer(stageSocketId);
+      voiceEngine.connectToPeer(stageSocketId, { isObs: Boolean(peerIsObs) });
     }
   });
   socket.on("rtc_signal", async ({ fromSocketId, signal }) => {

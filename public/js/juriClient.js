@@ -96,11 +96,12 @@ let talkingSlotIndex = -1;
 let talkTurnMode = "manual";
 let talkTurnEndsAt = 0;
 
-// Audio-Only WebRTC (ZERO video streaming!)
+// Audio-Only WebRTC (ZERO video streaming! Strict Mix-Minus + Hardware AEC + Anti-Echo Ducking!)
 const voice = new LiveMicVoiceEngine({
   myPeerId: () => socket?.id || null,
   sendSignal: (targetSocketId, signal) => socket?.emit("rtc_signal", { targetSocketId, signal }),
   shouldPlayRemoteAudio: () => true,
+  antiEchoDuck: true,
   onLocalMouth: (amp, speaking, shouldRelay) => {
     const micBtn = $("btn-juri-mic");
     const vuBars = $("juri-mic-vu")?.children;
@@ -153,6 +154,8 @@ const voice = new LiveMicVoiceEngine({
     if (joined && socket?.connected) {
       socket.emit("judge_update", { muted: !live });
     }
+    // Duck local game BGM softly while Guest mic is live so speaker BGM never bleeds back into phone mic!
+    try { gameAudio.setHostMicMode(live); } catch (_) {}
   }
 });
 
@@ -640,7 +643,9 @@ function connectSocket() {
       voice.setMuted(false);
     }
     for (const p of (res.peers || [])) {
-      if (p.socketId && p.socketId !== socket.id) voice.connectToPeer(p.socketId);
+      if (p.socketId && p.socketId !== socket.id) {
+        voice.connectToPeer(p.socketId, { isObs: Boolean(p.isObs) });
+      }
     }
 
     syncRoom(res.room);
@@ -682,17 +687,23 @@ function connectSocket() {
     setChip("Dikeluarkan", "err");
   });
 
-  socket.on("stage_peer_ready", ({ stageSocketId }) => {
-    if (joined && stageSocketId && stageSocketId !== socket.id) voice.connectToPeer(stageSocketId);
+  socket.on("stage_peer_ready", ({ stageSocketId, isObs }) => {
+    if (joined && stageSocketId && stageSocketId !== socket.id) {
+      voice.connectToPeer(stageSocketId, { isObs: Boolean(isObs) });
+    }
   });
   socket.on("rtc_peers_list", ({ peers }) => {
     if (!joined) return;
     for (const p of (peers || [])) {
-      if (p.socketId && p.socketId !== socket.id) voice.connectToPeer(p.socketId);
+      if (p.socketId && p.socketId !== socket.id) {
+        voice.connectToPeer(p.socketId, { isObs: Boolean(p.isObs) });
+      }
     }
   });
-  socket.on("rtc_peer_joined", ({ socketId }) => {
-    if (joined && socketId && socketId !== socket.id) voice.connectToPeer(socketId);
+  socket.on("rtc_peer_joined", ({ socketId, isObs }) => {
+    if (joined && socketId && socketId !== socket.id) {
+      voice.connectToPeer(socketId, { isObs: Boolean(isObs) });
+    }
   });
   socket.on("rtc_signal", async ({ fromSocketId, signal }) => {
     await voice.handleSignal(fromSocketId, signal);

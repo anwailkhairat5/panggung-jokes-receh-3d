@@ -1784,3 +1784,66 @@ body.obs-mode .judge-context-chip {
   margin-bottom: 1.1cqw;
   border-radius: 1.6cqw;
 }
+
+/* ============================================================================
+   OBS / TIKTOK LIVE CUSTOM UI SCALE & POSITION TRANSFORMS (CSS Individual Props!)
+   ============================================================================ */
+#broadcast-pill {
+  translate: var(--obs-x, 0cqw) var(--obs-y, 0cqw);
+  scale: var(--obs-scale, 1);
+  transform-origin: top center;
+}
+#live-proof-feed {
+  translate: var(--obs-x, 0cqw) var(--obs-y, 0cqw);
+  scale: var(--obs-scale, 1);
+  transform-origin: top left;
+}
+#joke-card,
+#judge-speech-box,
+#scoreboard-hud {
+  translate: var(--obs-x, 0cqw) var(--obs-y, 0cqw);
+  scale: var(--obs-scale, 1);
+  transform-origin: bottom center;
+}
+#gift-alert {
+  translate: var(--obs-x, 0cqw) var(--obs-y, 0cqw);
+  scale: var(--obs-scale, 1);
+  transform-origin: top center;
+}
+
+/* Dummy Layout Preview Highlights (Only active while Host turns on Preview Mode!) */
+.obs-layout-preview {
+  outline: 2px dashed rgba(56, 189, 248, 0.85) !important;
+  outline-offset: 2px;
+}
+
+.obs-el-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.obs-el-tab {
+  padding: 7px 6px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  background: #120c22;
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.obs-el-tab.active {
+  background: linear-gradient(135deg, #0284c7, #38bdf8);
+  color: #04131f;
+  border-color: #bae6fd;
+}
+.obs-sliders-card {
+  padding: 10px 11px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+}

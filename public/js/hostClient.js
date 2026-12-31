@@ -54,6 +54,7 @@ const voice = new LiveMicVoiceEngine({
   myPeerId: () => socket?.id || null,
   sendSignal: (targetSocketId, signal) => socket?.emit("rtc_signal", { targetSocketId, signal }),
   shouldPlayRemoteAudio: () => true,
+  antiEchoDuck: true,
   onLocalMouth: (amp, speaking, shouldRelay) => {
     const vu = $("host-vu-fill");
     const ico = $("host-mouth-ico");
@@ -628,14 +629,20 @@ function connectSocket() {
 
   socket.on("rtc_peers_list", ({ peers }) => {
     for (const peer of (peers || [])) {
-      if (peer.socketId && peer.socketId !== socket.id) voice.connectToPeer(peer.socketId);
+      if (peer.socketId && peer.socketId !== socket.id) {
+        voice.connectToPeer(peer.socketId, { isObs: Boolean(peer.isObs) });
+      }
     }
   });
-  socket.on("stage_peer_ready", ({ stageSocketId }) => {
-    if (stageSocketId) voice.connectToPeer(stageSocketId);
+  socket.on("stage_peer_ready", ({ stageSocketId, isObs }) => {
+    if (stageSocketId && stageSocketId !== socket.id) {
+      voice.connectToPeer(stageSocketId, { isObs: Boolean(isObs) });
+    }
   });
-  socket.on("rtc_peer_joined", ({ socketId }) => {
-    if (socketId && socketId !== socket.id) voice.connectToPeer(socketId);
+  socket.on("rtc_peer_joined", ({ socketId, isObs }) => {
+    if (socketId && socketId !== socket.id) {
+      voice.connectToPeer(socketId, { isObs: Boolean(isObs) });
+    }
   });
   socket.on("rtc_signal", async ({ fromSocketId, signal }) => {
     await voice.handleSignal(fromSocketId, signal);
