@@ -894,8 +894,15 @@ function applyMasterShowCue(cue = {}) {
     }
     if (cue.unanimousGolden) stage.triggerUnanimousGoldenCelebration();
     else if (fe.verdictId === "golden_receh") stage.spawnConfettiBurst(38);
-    else if (fe.verdictId === "garing") stage.spawnStageCricketGaring();
-    else if (fe.verdictId === "roast_bubar") stage.spawnTomatoRain(6);
+    else if (fe.verdictId === "garing") {
+      stage.setCameraShot("verdict_hero", { duration: 0.65, _fromSync: true });
+      stage.contestant?.setMode("cringe", "confused");
+      stage.spawnStageCricketGaring(2);
+    } else if (fe.verdictId === "roast_bubar") {
+      stage.setCameraShot("verdict_hero", { duration: 0.65, _fromSync: true });
+      stage.contestant?.setMode("cringe", "cringe");
+      stage.spawnTomatoRain(5);
+    }
   } else if (t === "hide_pre_judge_hud") {
     jokeCard?.classList.add("hidden");
     scoreBoardHud?.classList.add("hidden");
@@ -1266,23 +1273,34 @@ async function runContestantPerformance({ contestant, evaluation, awaitManual = 
   const isUnanGold = judgesData.length === 3 && judgesData.every((j) => Number(j.score) === 10);
   emitShowCue({ type: "verdict_reveal", finalEval, chaosMode, unanimousGolden: isUnanGold });
 
+  let verdictShowMs = 600;
   if (isUnanGold) {
     stage.triggerUnanimousGoldenCelebration();
     audio.playSfx("golden_siren", { keepOverlap: true });
+    verdictShowMs = 1100;
   } else if (finalEval.verdictId === "golden_receh") {
     audio.playSfx("laugh_crowd", { keepOverlap: true });
     stage.spawnConfettiBurst(38);
+    verdictShowMs = 850;
   } else if (finalEval.verdictId === "garing") {
+    // Cut camera to stage first so viewers clearly see the crickets hopping past the contestant!
+    stage.setCameraShot("verdict_hero", { duration: 0.65 });
+    stage.contestant?.setMode("cringe", "confused");
     audio.playSfx("cricket_garing");
-    stage.spawnStageCricketGaring();
+    stage.spawnStageCricketGaring(2);
+    verdictShowMs = 2100;
   } else if (finalEval.verdictId === "roast_bubar") {
+    // Cut camera to contestant FIRST so viewers watch the full tomato throw & splat impact before judges speak!
+    stage.setCameraShot("verdict_hero", { duration: 0.65 });
+    stage.contestant?.setMode("cringe", "cringe");
     audio.playSfx("tomato_splat", { keepOverlap: true });
-    stage.spawnTomatoRain(6);
+    stage.spawnTomatoRain(5);
+    verdictShowMs = 2250;
   } else {
     audio.playSfx("applause", { keepOverlap: true });
   }
 
-  await sleep(560, token);
+  await sleep(verdictShowMs, token);
   if (aborted()) return;
 
   jokeCard?.classList.add("hidden");
