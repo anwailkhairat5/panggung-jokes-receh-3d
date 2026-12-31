@@ -989,6 +989,17 @@ function applyMasterShowCue(cue = {}) {
   }
 }
 
+// Non-repeating contextual comedy SFX rotator (persists across rounds & uses ALL custom/built-in SFX slots!)
+const _lastAutoSfxByBucket = {};
+function pickRandomComedySfx(bucket, pool = ["ba_dum_tss"]) {
+  if (!Array.isArray(pool) || pool.length === 0) return "ba_dum_tss";
+  const last = _lastAutoSfxByBucket[bucket];
+  const candidates = pool.length > 1 ? pool.filter((s) => s !== last) : pool;
+  const chosen = candidates[Math.floor(Math.random() * candidates.length)] || pool[0];
+  _lastAutoSfxByBucket[bucket] = chosen;
+  return chosen;
+}
+
 async function runContestantPerformance({ contestant, evaluation, awaitManual = false, chaosMode = false }) {
   // CRITICAL SYNC FIX: When Desktop is Mirroring OBS (obsCount > 0 && !IS_OBS),
   // NEVER run an independent local fake-timed timeline — obey OBS Master's exact `show_cue` events!
@@ -1152,7 +1163,13 @@ async function runContestantPerformance({ contestant, evaluation, awaitManual = 
     if (aborted()) return;
   }
 
-  audio.playSfx("ba_dum_tss");
+  const meterHint = Number(evaluation?.recehMeter ?? 55);
+  const punchSfxPool = meterHint >= 68
+    ? ["ba_dum_tss", "airhorn_mlg", "vine_boom", "crowd_gasp", "cash_register"]
+    : (meterHint >= 38
+      ? ["ba_dum_tss", "vine_boom", "bruh_bonk", "crowd_gasp", "record_scratch"]
+      : ["record_scratch", "sad_trombone", "bruh_bonk", "vine_boom", "ba_dum_tss"]);
+  audio.playSfx(pickRandomComedySfx("punchline", punchSfxPool));
   stage.contestant?.setMode("listening", "friendly");
   emitShowCue({ type: "contestant_listen" });
   emitContestantAnim({ isComedianSpeaking: false, mode: "listening", emotion: "friendly", amp: 0 });
@@ -1279,6 +1296,9 @@ async function runContestantPerformance({ contestant, evaluation, awaitManual = 
   if (scoreMeterFill) scoreMeterFill.style.width = "0%";
   if (scoreTotalText) scoreTotalText.textContent = "MENILAI...";
   emitShowCue({ type: "scoreboard_open", judges: sbJudges, statusText: "MENILAI..." });
+  if (contestant?.isVip || Math.random() < 0.45) {
+    audio.playSfx("drum_roll", { keepOverlap: true });
+  }
 
   for (let i = 0; i < 3; i++) {
     const jd = judgesData[i] || { score: 6 };
@@ -1312,14 +1332,16 @@ async function runContestantPerformance({ contestant, evaluation, awaitManual = 
     audio.playSfx("golden_siren", { keepOverlap: true });
     verdictShowMs = 1100;
   } else if (finalEval.verdictId === "golden_receh") {
-    audio.playSfx("laugh_crowd", { keepOverlap: true });
+    const winSfx = pickRandomComedySfx("verdict_gold", ["laugh_crowd", "airhorn_mlg", "applause", "cash_register"]);
+    audio.playSfx(winSfx, { keepOverlap: true });
     stage.spawnConfettiBurst(38);
     verdictShowMs = 850;
   } else if (finalEval.verdictId === "garing") {
     // Cut camera to stage first so viewers clearly see the crickets hopping past the contestant!
     stage.setCameraShot("verdict_hero", { duration: 0.65 });
     stage.contestant?.setMode("cringe", "confused");
-    audio.playSfx("cricket_garing");
+    const drySfx = pickRandomComedySfx("verdict_garing", ["cricket_garing", "sad_trombone", "record_scratch"]);
+    audio.playSfx(drySfx);
     stage.spawnStageCricketGaring(2);
     verdictShowMs = 2100;
   } else if (finalEval.verdictId === "roast_bubar") {
@@ -1327,10 +1349,13 @@ async function runContestantPerformance({ contestant, evaluation, awaitManual = 
     stage.setCameraShot("verdict_hero", { duration: 0.65 });
     stage.contestant?.setMode("cringe", "cringe");
     audio.playSfx("tomato_splat", { keepOverlap: true });
+    const roastAccent = pickRandomComedySfx("verdict_roast", ["crowd_boo", "sad_trombone", "bruh_bonk"]);
+    setTimeout(() => { if (!aborted()) audio.playSfx(roastAccent, { keepOverlap: true }); }, 420);
     stage.spawnTomatoRain(5);
     verdictShowMs = 2250;
   } else {
-    audio.playSfx("applause", { keepOverlap: true });
+    const okSfx = pickRandomComedySfx("verdict_ok", ["applause", "laugh_crowd", "buzzer_green", "ba_dum_tss"]);
+    audio.playSfx(okSfx, { keepOverlap: true });
   }
 
   await sleep(verdictShowMs, token);
