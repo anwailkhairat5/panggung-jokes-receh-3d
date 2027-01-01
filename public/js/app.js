@@ -205,6 +205,7 @@ if (IS_OBS || DEBUG_POSE) {
 
 const DESKTOP_SAFE_HUD_KEY = "pjr_desktop_safe_hud_v1";
 const DESKTOP_SAFE_DOCK_KEY = "pjr_desktop_safe_dock_v1";
+const DESKTOP_SAFE_QUEUE_KEY = "pjr_desktop_safe_queue_v1";
 const HUD_HIDDEN_KEY = "pjr_hud_hidden_v1";
 
 function readLocalBool(key, fallback = false) {
@@ -534,7 +535,7 @@ function renderAvatarChip(el, nickname, avatarUrl) {
 
 function applyDesktopSafeHudState() {
   if (IS_OBS || DEBUG_POSE) {
-    document.body.classList.remove("desktop-safe-hud", "desktop-safe-show-dock");
+    document.body.classList.remove("desktop-safe-hud", "desktop-safe-show-dock", "desktop-safe-show-queue");
     return;
   }
   const safeOn = typeof appConfig?.desktopSafeHud === "boolean"
@@ -543,15 +544,20 @@ function applyDesktopSafeHudState() {
   const showDock = typeof appConfig?.desktopSafeShowDock === "boolean"
     ? appConfig.desktopSafeShowDock
     : readLocalBool(DESKTOP_SAFE_DOCK_KEY, false);
+  const showQueue = typeof appConfig?.desktopSafeShowQueue === "boolean"
+    ? appConfig.desktopSafeShowQueue
+    : readLocalBool(DESKTOP_SAFE_QUEUE_KEY, true);
 
   document.body.classList.toggle("desktop-safe-hud", Boolean(safeOn));
   document.body.classList.toggle("desktop-safe-show-dock", Boolean(showDock));
+  document.body.classList.toggle("desktop-safe-show-queue", Boolean(showQueue));
   $("lbl-desktop-safe-hud")?.classList.toggle("active", Boolean(safeOn));
 
   if ($("chk-desktop-safe-hud")) $("chk-desktop-safe-hud").checked = Boolean(safeOn);
   if ($("chk-desktop-safe-hud-bar")) $("chk-desktop-safe-hud-bar").checked = Boolean(safeOn);
   if ($("chk-desktop-safe-hud-hover")) $("chk-desktop-safe-hud-hover").checked = Boolean(safeOn);
   if ($("chk-desktop-safe-show-dock")) $("chk-desktop-safe-show-dock").checked = Boolean(showDock);
+  if ($("chk-desktop-safe-show-queue")) $("chk-desktop-safe-show-queue").checked = Boolean(showQueue);
 
   if (appScreen !== "main_menu") {
     const savedHidden = !safeOn && readLocalBool(HUD_HIDDEN_KEY, false);
@@ -561,6 +567,7 @@ function applyDesktopSafeHudState() {
   if (pill && liveRoomState?.mode !== "live_panel") {
     pill.textContent = safeOn ? "3 JURI LIVE" : "3 JURI AI";
   }
+  try { renderHostQueueDrawer(); } catch (_) {}
 }
 
 function setDesktopSafeHud(enabled) {
@@ -578,6 +585,13 @@ function setDesktopSafeShowDock(enabled) {
   const val = Boolean(enabled);
   try { localStorage.setItem(DESKTOP_SAFE_DOCK_KEY, val ? "1" : "0"); } catch (_) {}
   saveConfigPatch({ desktopSafeShowDock: val });
+  applyDesktopSafeHudState();
+}
+
+function setDesktopSafeShowQueue(enabled) {
+  const val = Boolean(enabled);
+  try { localStorage.setItem(DESKTOP_SAFE_QUEUE_KEY, val ? "1" : "0"); } catch (_) {}
+  saveConfigPatch({ desktopSafeShowQueue: val });
   applyDesktopSafeHudState();
 }
 
@@ -1816,7 +1830,7 @@ const HOST_CONFIG_BACKUP_FIELDS = [
   "enablePlanarReflection", "dprScale", "cameraFovOffset", "cameraDistanceOffset",
   "showViewerAvatar", "showViewerUsername", "showTopBanner",
   "showLiveTelemetry", "showLiveActivityFeed", "onlyJokesMode",
-  "desktopSafeHud", "desktopSafeShowDock",
+  "desktopSafeHud", "desktopSafeShowDock", "desktopSafeShowQueue",
   "judgingCountdownSec", "judgeTurnMode", "judgeTurnAutoSec", "obsUiLayout",
   "_hostSavedAt"
 ];
@@ -2034,8 +2048,11 @@ function renderHostQueueDrawer() {
   if (tabCountEl) tabCountEl.textContent = String(q.length);
   if (!listEl) return;
 
+  const isSafeBroadcast = document.body.classList.contains("desktop-safe-hud");
   if (q.length === 0) {
-    listEl.innerHTML = `<div class="hq-empty">Belum ada penonton mengantre.<br/>Komentar TikTok / Simulator akan muncul di sini.</div>`;
+    listEl.innerHTML = isSafeBroadcast
+      ? `<div class="hq-empty">Belum ada peserta mengantre.<br/>Tulis jokes atau tebak-tebakan di komentar untuk naik panggung!</div>`
+      : `<div class="hq-empty">Belum ada penonton mengantre.<br/>Komentar TikTok / Simulator akan muncul di sini.</div>`;
     return;
   }
 
@@ -2051,7 +2068,9 @@ function renderHostQueueDrawer() {
       : `<span>${initial}</span>`;
     const giftCoins = Number(item.giftCoins || 0);
     const giftBadge = giftCoins > 0
-      ? `<span class="hq-gift-badge">💎 +${giftCoins.toLocaleString("id-ID")} Koin</span>`
+      ? (isSafeBroadcast
+        ? `<span class="hq-gift-badge">⭐ VIP</span>`
+        : `<span class="hq-gift-badge">💎 +${giftCoins.toLocaleString("id-ID")} Koin</span>`)
       : "";
     return `
       <div class="hq-card ${item.isVip || item.highlighted || giftCoins > 0 ? "vip" : ""}">
@@ -2179,6 +2198,7 @@ function bindAllSpaUiControls() {
   $("chk-desktop-safe-hud-hover")?.addEventListener("change", (e) => setDesktopSafeHud(e.target.checked));
   $("chk-desktop-safe-hud")?.addEventListener("change", (e) => setDesktopSafeHud(e.target.checked));
   $("chk-desktop-safe-show-dock")?.addEventListener("change", (e) => setDesktopSafeShowDock(e.target.checked));
+  $("chk-desktop-safe-show-queue")?.addEventListener("change", (e) => setDesktopSafeShowQueue(e.target.checked));
 
   // Convenient Host Hotkeys: F2 or Ctrl+Shift+H toggles Desktop Safe-HUD Mode cleanly!
   window.addEventListener("keydown", (e) => {

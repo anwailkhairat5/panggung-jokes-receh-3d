@@ -63,6 +63,7 @@
   "stageHudMode": "clean",
   "desktopSafeHud": false,
   "desktopSafeShowDock": false,
+  "desktopSafeShowQueue": true,
   "fypSafeMode": true,
   "silentGiftBanner": true,
   "showLikeGoalBar": false,

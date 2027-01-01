@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>PANGGUNG JOKES RECEH 3D — All-in-One LIVE Game</title>
   <link rel="icon" href="/app-icon.png" />
-  <link rel="stylesheet" href="/css/style.css?v=839" />
+  <link rel="stylesheet" href="/css/style.css?v=840" />
   <script src="/socket.io/socket.io.js"></script>
   <script type="importmap">
   {
@@ -47,7 +47,7 @@
             <button id="btn-open-hamburger" class="corner-icon-btn" title="Menu & Pengaturan (☰)">☰ <span>Menu</span></button>
             <button id="btn-open-obs-layout" class="corner-icon-btn subtle" title="Atur Skala & Posisi UI OBS / TikTok">📐 <span>Layout</span></button>
             <button id="btn-toggle-hud" class="corner-icon-btn subtle" title="Mode Bersih (Sembunyikan HUD)">👁️ <span>Bersih</span></button>
-            <label id="lbl-desktop-safe-hud" class="corner-safe-check" title="Mode Aman Capture TikTok LIVE Desktop — Sembunyikan semua tombol admin, Kredit 11Labs, OBS Mirror & Antrean (Tersimpan permanen)">
+            <label id="lbl-desktop-safe-hud" class="corner-safe-check" title="Mode Aman Capture TikTok LIVE Desktop — Sembunyikan semua tombol admin, Kredit 11Labs, &amp; OBS Mirror (Antrean Live tampil bersih read-only, tersimpan permanen)">
               <input id="chk-desktop-safe-hud-bar" type="checkbox" />
               <span>🛡️ Aman LIVE</span>
             </label>
@@ -778,11 +778,15 @@
                   <span class="status-pill" style="background:rgba(16,185,129,0.2);color:#6ee7b7;border-color:rgba(52,211,153,0.45);">Anti-Reset</span>
                 </div>
                 <div class="mini-note" style="margin-bottom:8px;">
-                  Aktifkan saat menangkap jendela Desktop versi <strong>Landscape</strong> langsung ke TikTok LIVE Studio. Semua tombol admin (Menu, Layout, Karakter, Invite, Kredit 11Labs, OBS Mirror, Antrean Live &amp; Dock bawah) otomatis disembunyikan agar bebas <em>Live Restriction</em>, sementara link <code>?obs=1</code> Portrait tetap tidak berubah.
+                  Aktifkan saat menangkap jendela Desktop versi <strong>Landscape</strong> langsung ke TikTok LIVE Studio. Semua tombol admin (Menu, Layout, Karakter, Invite, Kredit 11Labs, OBS Mirror &amp; Dock bawah) otomatis disembunyikan agar bebas <em>Live Restriction</em>, sementara panel <strong>Antrean Live</strong> berubah jadi tampilan siaran bersih (tanpa tombol Reset/Hapus/Simulator) dan link <code>?obs=1</code> Portrait tetap tidak berubah.
                 </div>
                 <label class="toggle-row">
                   <span>🛡️ Aktifkan HUD Aman TikTok LIVE di Desktop <small>(Tersimpan permanen walau refresh/restart • Hover pojok kiri atas atau tekan F2 untuk buka Menu)</small></span>
                   <input id="chk-desktop-safe-hud" type="checkbox" />
+                </label>
+                <label class="toggle-row">
+                  <span>📋 Tampilkan Antrean Live (Versi Siaran Bersih) di Mode Aman <small>(Read-only tanpa tombol Reset, Maju, Hapus, nominal Koin, atau teks Simulator)</small></span>
+                  <input id="chk-desktop-safe-show-queue" type="checkbox" checked />
                 </label>
                 <label class="toggle-row">
                   <span>🎛️ Tetap Tampilkan Dock Kontrol Bawah (Mic/Nilai/Kamera) di Mode Aman <small>(Matikan untuk layar siaran 100% bersih)</small></span>
@@ -953,6 +957,6 @@
     </div>
   </main>
 
-  <script type="module" src="/js/app.js?v=839"></script>
+  <script type="module" src="/js/app.js?v=840"></script>
 </body>
 </html>

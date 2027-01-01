@@ -79,7 +79,7 @@ const CERT_IP_META_PATH = path.join(CERTS_DIR, "san-ip.txt");
 const UPLOAD_AUDIO_DIR = IS_WRITABLE_ROOT
   ? BUNDLED_AUDIO_DIR
   : path.join(DATA_DIR, "uploads", "audio");
-const SERVER_BUILD_ID = `jokes-receh-v8.38-${Date.now().toString(36)}`;
+const SERVER_BUILD_ID = `jokes-receh-v8.39-${Date.now().toString(36)}`;
 
 // Process-level crash shields so a viral crowd / transient network glitch NEVER kills the LIVE server!
 process.on("unhandledRejection", (reason) => {
@@ -133,6 +133,7 @@ const DEFAULT_CONFIG = {
   desktopMonitorVoiceWithObs: false, // Anti-Echo: Mute Desktop WebRTC playback when OBS ?obs=1 already plays it on PC!
   desktopSafeHud: false, // Persistent Desktop Landscape Safe-HUD mode for capturing Desktop directly to TikTok LIVE!
   desktopSafeShowDock: false, // Optional: keep bottom action dock visible inside Desktop Safe-HUD mode
+  desktopSafeShowQueue: true, // Optional (Default ON): show clean read-only Antrean Live broadcast widget inside Desktop Safe-HUD mode
   obsUiLayout: {
     topBanner: { scale: 1, x: 0, y: 0 },
     liveFeed: { scale: 1, x: 0, y: 0 },

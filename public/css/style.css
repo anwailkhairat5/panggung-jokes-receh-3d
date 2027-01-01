@@ -158,9 +158,41 @@ body.desktop-safe-hud:not(.obs-mode):not(.in-main-menu) .safe-hud-hover-zone {
 body.desktop-safe-hud:not(.obs-mode) #ingame-corner-bar,
 body.desktop-safe-hud:not(.obs-mode) #ingame-corner-right,
 body.desktop-safe-hud:not(.obs-mode) #host-el-credit-pill,
-body.desktop-safe-hud:not(.obs-mode) #host-queue-drawer,
 body.desktop-safe-hud:not(.obs-mode) #mirror-mode-pill,
 body.desktop-safe-hud:not(.obs-mode) #btn-restore-hud { display: none !important; }
+
+body.desktop-safe-hud:not(.obs-mode):not(.desktop-safe-show-queue) #host-queue-drawer {
+  display: none !important;
+}
+
+/* Clean Broadcast-Safe Read-Only Antrean Live Widget inside Desktop Safe-HUD */
+body.desktop-safe-hud.desktop-safe-show-queue:not(.obs-mode) #host-queue-drawer {
+  top: 14px;
+  right: 16px;
+  pointer-events: none;
+}
+body.desktop-safe-hud.desktop-safe-show-queue:not(.obs-mode) #host-queue-drawer #btn-toggle-queue-drawer,
+body.desktop-safe-hud.desktop-safe-show-queue:not(.obs-mode) #host-queue-drawer .hq-head-actions,
+body.desktop-safe-hud.desktop-safe-show-queue:not(.obs-mode) #host-queue-drawer #btn-hq-clear-all,
+body.desktop-safe-hud.desktop-safe-show-queue:not(.obs-mode) #host-queue-drawer .hq-actions {
+  display: none !important;
+}
+body.desktop-safe-hud.desktop-safe-show-queue:not(.obs-mode) #host-queue-drawer .hq-panel {
+  display: flex !important;
+  width: min(264px, 22vw);
+  max-height: 290px;
+  border-radius: 13px;
+  background: rgba(12, 7, 24, 0.78);
+  border: 1px solid rgba(251, 191, 36, 0.32);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
+  pointer-events: none;
+}
+body.desktop-safe-hud.desktop-safe-show-queue:not(.obs-mode) #host-queue-drawer .hq-head {
+  padding: 8px 11px;
+}
+body.desktop-safe-hud.desktop-safe-show-queue:not(.obs-mode) #host-queue-drawer .hq-list {
+  overflow: hidden;
+}
 
 body.desktop-safe-hud:not(.obs-mode):not(.desktop-safe-show-dock) #pc-host-dock {
   display: none !important;
