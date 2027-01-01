@@ -203,6 +203,19 @@ if (IS_OBS || DEBUG_POSE) {
   audio.unlock();
 }
 
+const DESKTOP_SAFE_HUD_KEY = "pjr_desktop_safe_hud_v1";
+const DESKTOP_SAFE_DOCK_KEY = "pjr_desktop_safe_dock_v1";
+const HUD_HIDDEN_KEY = "pjr_hud_hidden_v1";
+
+function readLocalBool(key, fallback = false) {
+  try {
+    const v = localStorage.getItem(key);
+    if (v === "1" || v === "true") return true;
+    if (v === "0" || v === "false") return false;
+  } catch (_) {}
+  return fallback;
+}
+
 // ============================================================================
 // SPA ROUTING: MAIN MENU 3D <-> IN-GAME STAGE (ZERO NEW TABS!)
 // ============================================================================
@@ -210,6 +223,7 @@ function setAppScreen(nextScreen) {
   appScreen = IS_OBS ? "stage" : nextScreen;
   const inMenu = appScreen === "main_menu" && !IS_OBS && !DEBUG_POSE;
 
+  document.body.classList.toggle("in-main-menu", inMenu);
   $("main-menu-overlay")?.classList.toggle("hidden", !inMenu);
   $("ingame-corner-bar")?.classList.toggle("hidden", inMenu || IS_OBS || Boolean(DEBUG_POSE));
   $("ingame-corner-right")?.classList.toggle("hidden", inMenu || IS_OBS || Boolean(DEBUG_POSE));
@@ -219,6 +233,7 @@ function setAppScreen(nextScreen) {
   $("pc-host-dock")?.classList.toggle("hidden", inMenu || IS_OBS || Boolean(DEBUG_POSE));
   $("stage-hud-top")?.classList.toggle("hidden", inMenu);
   if (inMenu) document.body.classList.remove("hud-hidden");
+  else applyDesktopSafeHudState();
   applyObsUiLayout(appConfig.obsUiLayout || {});
   stage.setMenuOrbitMode(inMenu);
   audio.setBgmScene(inMenu ? "menu" : "stage");
@@ -517,11 +532,61 @@ function renderAvatarChip(el, nickname, avatarUrl) {
   }
 }
 
+function applyDesktopSafeHudState() {
+  if (IS_OBS || DEBUG_POSE) {
+    document.body.classList.remove("desktop-safe-hud", "desktop-safe-show-dock");
+    return;
+  }
+  const safeOn = typeof appConfig?.desktopSafeHud === "boolean"
+    ? appConfig.desktopSafeHud
+    : readLocalBool(DESKTOP_SAFE_HUD_KEY, false);
+  const showDock = typeof appConfig?.desktopSafeShowDock === "boolean"
+    ? appConfig.desktopSafeShowDock
+    : readLocalBool(DESKTOP_SAFE_DOCK_KEY, false);
+
+  document.body.classList.toggle("desktop-safe-hud", Boolean(safeOn));
+  document.body.classList.toggle("desktop-safe-show-dock", Boolean(showDock));
+  $("lbl-desktop-safe-hud")?.classList.toggle("active", Boolean(safeOn));
+
+  if ($("chk-desktop-safe-hud")) $("chk-desktop-safe-hud").checked = Boolean(safeOn);
+  if ($("chk-desktop-safe-hud-bar")) $("chk-desktop-safe-hud-bar").checked = Boolean(safeOn);
+  if ($("chk-desktop-safe-hud-hover")) $("chk-desktop-safe-hud-hover").checked = Boolean(safeOn);
+  if ($("chk-desktop-safe-show-dock")) $("chk-desktop-safe-show-dock").checked = Boolean(showDock);
+
+  if (appScreen !== "main_menu") {
+    const savedHidden = !safeOn && readLocalBool(HUD_HIDDEN_KEY, false);
+    document.body.classList.toggle("hud-hidden", savedHidden);
+  }
+  const pill = $("live-judge-pill");
+  if (pill && liveRoomState?.mode !== "live_panel") {
+    pill.textContent = safeOn ? "3 JURI LIVE" : "3 JURI AI";
+  }
+}
+
+function setDesktopSafeHud(enabled) {
+  const val = Boolean(enabled);
+  try { localStorage.setItem(DESKTOP_SAFE_HUD_KEY, val ? "1" : "0"); } catch (_) {}
+  if (val) {
+    try { localStorage.setItem(HUD_HIDDEN_KEY, "0"); } catch (_) {}
+    document.body.classList.remove("hud-hidden");
+  }
+  saveConfigPatch({ desktopSafeHud: val });
+  applyDesktopSafeHudState();
+}
+
+function setDesktopSafeShowDock(enabled) {
+  const val = Boolean(enabled);
+  try { localStorage.setItem(DESKTOP_SAFE_DOCK_KEY, val ? "1" : "0"); } catch (_) {}
+  saveConfigPatch({ desktopSafeShowDock: val });
+  applyDesktopSafeHudState();
+}
+
 function applyViewerDisplayPrefs() {
   const showAv = appConfig.showViewerAvatar !== false;
   const showUser = appConfig.showViewerUsername !== false;
   jokeAvatar?.classList.toggle("hidden", !showAv);
   jokeMeta?.classList.toggle("hidden", !showUser);
+  applyDesktopSafeHudState();
 }
 
 // ============================================================================
@@ -542,6 +607,7 @@ function normalizeObsUiLayout(raw = {}) {
 
 function applyObsUiLayout(rawLayout = appConfig.obsUiLayout) {
   const layout = normalizeObsUiLayout(rawLayout || {});
+  document.body.classList.toggle("obs-preview-active", Boolean(layout.previewDummy) && !IS_OBS);
   for (const [key, meta] of Object.entries(OBS_LAYOUT_TARGETS)) {
     const el = $(meta.id);
     if (!el) continue;
@@ -810,7 +876,8 @@ function syncRoomToStage(room) {
   }
 
   const pill = $("live-judge-pill");
-  if (pill) pill.textContent = isLive ? `${roster.length}/3 JURI` : "3 JURI AI";
+  const safeLiveLabel = IS_OBS || Boolean(appConfig.desktopSafeHud);
+  if (pill) pill.textContent = isLive ? `${roster.length}/3 JURI` : (safeLiveLabel ? "3 JURI LIVE" : "3 JURI AI");
   if ($("qr-room-badge")) $("qr-room-badge").textContent = `Room: ${liveRoomState.roomCode} • ${roster.length}/3 Juri`;
 
   document.querySelectorAll("#judge-mode-row [data-jmode]").forEach((b) => {
@@ -1749,6 +1816,7 @@ const HOST_CONFIG_BACKUP_FIELDS = [
   "enablePlanarReflection", "dprScale", "cameraFovOffset", "cameraDistanceOffset",
   "showViewerAvatar", "showViewerUsername", "showTopBanner",
   "showLiveTelemetry", "showLiveActivityFeed", "onlyJokesMode",
+  "desktopSafeHud", "desktopSafeShowDock",
   "judgingCountdownSec", "judgeTurnMode", "judgeTurnAutoSec", "obsUiLayout",
   "_hostSavedAt"
 ];
@@ -1880,6 +1948,7 @@ function syncSettingsControlsFromConfig() {
   if ($("chk-show-telemetry")) $("chk-show-telemetry").checked = appConfig.showLiveTelemetry !== false;
   if ($("chk-only-jokes-mode")) $("chk-only-jokes-mode").checked = appConfig.onlyJokesMode !== false;
   if ($("chk-show-activity-feed")) $("chk-show-activity-feed").checked = appConfig.showLiveActivityFeed !== false;
+  applyDesktopSafeHudState();
   if ($("inp-el-apikey")) {
     $("inp-el-apikey").placeholder = appConfig.hasElevenLabsKey
       ? `🔑 Key aktif tersimpan (${appConfig.elevenlabsKeyHint || "****"}) — tempel baru jika ingin ganti...`
@@ -2096,9 +2165,28 @@ function bindAllSpaUiControls() {
   });
   $("btn-toggle-hud")?.addEventListener("click", () => {
     document.body.classList.add("hud-hidden");
+    try { localStorage.setItem(HUD_HIDDEN_KEY, "1"); } catch (_) {}
   });
   $("btn-restore-hud")?.addEventListener("click", () => {
     document.body.classList.remove("hud-hidden");
+    try { localStorage.setItem(HUD_HIDDEN_KEY, "0"); } catch (_) {}
+  });
+  $("btn-safe-hover-menu")?.addEventListener("click", () => {
+    $("hamburger-modal")?.classList.remove("hidden");
+    renderMenuQueueList();
+  });
+  $("chk-desktop-safe-hud-bar")?.addEventListener("change", (e) => setDesktopSafeHud(e.target.checked));
+  $("chk-desktop-safe-hud-hover")?.addEventListener("change", (e) => setDesktopSafeHud(e.target.checked));
+  $("chk-desktop-safe-hud")?.addEventListener("change", (e) => setDesktopSafeHud(e.target.checked));
+  $("chk-desktop-safe-show-dock")?.addEventListener("change", (e) => setDesktopSafeShowDock(e.target.checked));
+
+  // Convenient Host Hotkeys: F2 or Ctrl+Shift+H toggles Desktop Safe-HUD Mode cleanly!
+  window.addEventListener("keydown", (e) => {
+    if (IS_OBS || DEBUG_POSE) return;
+    if (e.key === "F2" || (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "h")) {
+      e.preventDefault();
+      setDesktopSafeHud(!document.body.classList.contains("desktop-safe-hud"));
+    }
   });
   $("btn-close-hamburger")?.addEventListener("click", () => $("hamburger-modal")?.classList.add("hidden"));
   $("btn-quick-customize")?.addEventListener("click", () => {

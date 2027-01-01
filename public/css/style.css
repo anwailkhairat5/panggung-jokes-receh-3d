@@ -85,12 +85,93 @@ body.obs-mode #ingame-corner-right,
 body.obs-mode #host-el-credit-pill,
 body.obs-mode #host-queue-drawer,
 body.obs-mode #btn-restore-hud,
+body.obs-mode #safe-hud-hover-zone,
 body.obs-mode #main-menu-overlay,
 body.obs-mode #customizer-modal,
 body.obs-mode #hamburger-modal,
 body.obs-mode #qr-modal,
 body.obs-mode #pc-host-dock,
 body.obs-mode #audio-unlock-banner { display: none !important; }
+
+/* ============================================================================
+   DESKTOP TIKTOK SAFE-HUD MODE (Persistent Checkbox — Safe for Landscape Capture!)
+   Hides all admin/dashboard UI (Menu, Layout, Karakter, Invite, Kredit 11Labs,
+   OBS Mirror, Antrean Live & Bottom Dock) while keeping clean LIVE broadcast UI!
+   ============================================================================ */
+.corner-safe-check {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(52, 211, 153, 0.42);
+  background: rgba(6, 36, 28, 0.72);
+  color: #a7f3d0;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.corner-safe-check:hover {
+  transform: translateY(-1px);
+  border-color: #34d399;
+  background: rgba(6, 56, 42, 0.92);
+}
+.corner-safe-check.active {
+  border-color: #34d399;
+  background: rgba(16, 185, 129, 0.28);
+  color: #ecfdf5;
+}
+.corner-safe-check input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  accent-color: #10b981;
+  cursor: pointer;
+  margin: 0;
+}
+
+/* Discreet hover-reveal top-left trigger ONLY when Desktop Safe-HUD is active */
+.safe-hud-hover-zone {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 48;
+  padding: 10px 14px 18px 10px;
+  gap: 6px;
+  align-items: center;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  pointer-events: auto;
+}
+body.desktop-safe-hud:not(.obs-mode):not(.in-main-menu) .safe-hud-hover-zone {
+  display: flex;
+}
+.safe-hud-hover-zone:hover,
+.safe-hud-hover-zone:focus-within {
+  opacity: 1;
+}
+
+body.desktop-safe-hud:not(.obs-mode) #ingame-corner-bar,
+body.desktop-safe-hud:not(.obs-mode) #ingame-corner-right,
+body.desktop-safe-hud:not(.obs-mode) #host-el-credit-pill,
+body.desktop-safe-hud:not(.obs-mode) #host-queue-drawer,
+body.desktop-safe-hud:not(.obs-mode) #mirror-mode-pill,
+body.desktop-safe-hud:not(.obs-mode) #btn-restore-hud { display: none !important; }
+
+body.desktop-safe-hud:not(.obs-mode):not(.desktop-safe-show-dock) #pc-host-dock {
+  display: none !important;
+}
+body.desktop-safe-hud:not(.obs-mode) .hud-top-row { justify-content: center; }
+body.desktop-safe-hud:not(.obs-mode) #live-proof-feed { top: 14px; left: 16px; }
+
+.safe-hud-box {
+  border-color: rgba(52, 211, 153, 0.45) !important;
+  background: linear-gradient(135deg, rgba(6, 46, 36, 0.35), rgba(14, 10, 28, 0.72)) !important;
+}
 
 /* 1-Click Clean Mode (Hide HUD) for Host Live Preview */
 body.hud-hidden:not(.obs-mode) #stage-hud-top,
@@ -1806,33 +1887,138 @@ body.obs-mode .judge-context-chip {
 
 /* ============================================================================
    OBS / TIKTOK LIVE CUSTOM UI SCALE & POSITION TRANSFORMS (CSS Individual Props!)
+   Strictly scoped to OBS (?obs=1), 9:16 Frame Preview, or Active Dummy Preview
+   so portrait OBS cqw offsets NEVER shove Desktop Landscape UI into the center!
    ============================================================================ */
-#broadcast-pill {
+body.obs-mode #broadcast-pill,
+body.frame-916 #broadcast-pill,
+body.obs-preview-active #broadcast-pill {
   translate: var(--obs-x, 0cqw) var(--obs-y, 0cqw);
   scale: var(--obs-scale, 1);
   transform-origin: top center;
 }
-#live-proof-feed {
+body.obs-mode #live-proof-feed,
+body.frame-916 #live-proof-feed,
+body.obs-preview-active #live-proof-feed {
   translate: var(--obs-x, 0cqw) var(--obs-y, 0cqw);
   scale: var(--obs-scale, 1);
   transform-origin: top left;
 }
-#joke-card,
-#judge-speech-box,
-#scoreboard-hud {
+body.obs-mode #joke-card,
+body.obs-mode #judge-speech-box,
+body.obs-mode #scoreboard-hud,
+body.frame-916 #joke-card,
+body.frame-916 #judge-speech-box,
+body.frame-916 #scoreboard-hud,
+body.obs-preview-active #joke-card,
+body.obs-preview-active #judge-speech-box,
+body.obs-preview-active #scoreboard-hud {
   translate: var(--obs-x, 0cqw) var(--obs-y, 0cqw);
   scale: var(--obs-scale, 1);
   transform-origin: bottom center;
 }
-#gift-alert {
+body.obs-mode #gift-alert,
+body.frame-916 #gift-alert,
+body.obs-preview-active #gift-alert {
   translate: var(--obs-x, 0cqw) var(--obs-y, 0cqw);
   scale: var(--obs-scale, 1);
   transform-origin: top center;
 }
-#follow-alert {
+body.obs-mode #follow-alert,
+body.frame-916 #follow-alert,
+body.obs-preview-active #follow-alert {
   translate: var(--obs-x, 0cqw) var(--obs-y, 0cqw);
   scale: var(--obs-scale, 1);
   transform-origin: top center;
+}
+
+/* ============================================================================
+   DESKTOP LANDSCAPE 16:9 BROADCAST LAYOUT (ZERO CENTER OCCLUSION!)
+   Strictly applies to Desktop Landscape only — ?obs=1 Portrait link is 100% untouched!
+   - Lower-Left: Viewer Joke Card & Judge Speech Box (cleanly clear of performer/judges/trophy!)
+   - Lower-Right: Compact Scoreboard & Verdict Card (NEVER blocks 3 judges' faces or Golden Trophy!)
+   - Bottom-Center: Ultra-slim CTA Reminder Strip
+   ============================================================================ */
+@media (min-width: 900px) and (min-aspect-ratio: 6/5) {
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) .stage-hud-bottom {
+    left: 20px;
+    right: 20px;
+    width: auto;
+    transform: none;
+    bottom: 66px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  /* When bottom host dock is hidden in Desktop Safe-HUD mode, anchor cards sleekly near bottom edge */
+  body.desktop-safe-hud:not(.obs-mode):not(.frame-916):not(.obs-preview-active):not(.desktop-safe-show-dock) .stage-hud-bottom {
+    bottom: 18px;
+  }
+
+  /* Lower-Left Side Cards: Joke Card & Judge Speech (leaves entire center 3D stage wide open!) */
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) #joke-card,
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) #judge-speech-box {
+    width: min(440px, 34vw);
+    max-width: 440px;
+    padding: 11px 14px;
+    border-radius: 15px;
+  }
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) .joke-avatar {
+    flex: 0 0 46px;
+    width: 46px;
+    height: 46px;
+    font-size: 20px;
+    border-width: 2.5px;
+  }
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) .joke-meta { font-size: 13.5px; }
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) .joke-setup { font-size: 17px; line-height: 1.28; }
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) .joke-setup.is-long { font-size: 15.5px; }
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) .joke-setup.is-xlong { font-size: 14px; }
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) .joke-punchline { font-size: 18px; margin-top: 5px; }
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) .judge-speaker-name { font-size: 15px; }
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) .judge-speaker-role { font-size: 12px; }
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) .judge-reply-text { font-size: 15.5px; line-height: 1.32; }
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) .judge-context-chip { font-size: 11.5px; padding: 4px 9px; margin-bottom: 5px; }
+
+  /* Lower-Right Floating Scoreboard Card (100% clear of 3 Judges' faces, Desk & Golden Trophy!) */
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) #scoreboard-hud {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: min(370px, 29vw);
+    max-width: 380px;
+    padding: 10px 12px;
+    border-radius: 15px;
+    background: rgba(6, 4, 15, 0.88);
+  }
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) #scoreboard-hud .score-trio {
+    gap: 6px;
+    margin-bottom: 7px;
+  }
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) #scoreboard-hud .mini-judge {
+    padding: 5px 6px;
+    border-radius: 10px;
+  }
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) #scoreboard-hud .mini-judge small { font-size: 10.5px; }
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) #scoreboard-hud .mini-judge strong { font-size: 23px; }
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) #scoreboard-hud .meter-track { height: 8px; }
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) #scoreboard-hud .score-total-text { font-size: 12.5px; margin-top: 6px; }
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) #scoreboard-hud .verdict-banner { font-size: 12.5px; padding: 6px 10px; margin-top: 6px; border-radius: 9px; }
+
+  /* Slim Bottom-Center CTA Strip tucked cleanly below stage/judges without colliding with side cards */
+  body:not(.obs-mode):not(.frame-916):not(.obs-preview-active) #joke-cta-ticker {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    transform: translateX(-50%);
+    width: min(440px, 31vw);
+    margin: 0;
+    padding: 4px 12px;
+    font-size: 11px;
+    background: rgba(10, 6, 22, 0.72);
+  }
 }
 
 /* Dummy Layout Preview Highlights (Only active while Host turns on Preview Mode!) */

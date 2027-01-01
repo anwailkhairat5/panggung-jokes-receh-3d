@@ -571,10 +571,156 @@ function formatPunchlinePunctuation(punchline = "") {
   return `${p.replace(/[,;:\s.]+$/, "")}!`;
 }
 
-// Fast 0ms Smart Indonesian Joke / Pantun / Tebak-Tebakan / Twist Classifier (for Auto-Filter onlyJokesMode!)
-export function classifyIncomingJokeHeuristic(rawText = "") {
+// Situational & Social Context Classifier:
+// Understands whether a viewer is praising a judge, roasting/teasing a judge,
+// asking an unanswered riddle (judges should GUESS!), asking a question / venting / seeking advice,
+// casually chatting with the judges, or delivering a real stand-up joke / pantun!
+export function detectCommentIntent(rawText = "", roster = JUDGES_ROSTER) {
   const clean = String(rawText || "").replace(/\s+/g, " ").trim();
-  if (!clean) return { isJoke: false, reason: "kosong" };
+  const low = clean.toLowerCase();
+  const effectiveRoster = Array.isArray(roster) && roster.length > 0 ? roster : JUDGES_ROSTER;
+
+  // 1) Detect ALL judges explicitly addressed by viewer (supports custom renamed judges & mixed praise+roast!)
+  const matchedJudges = [];
+  const stopTitles = new Set(["bang", "bu", "ibu", "om", "pak", "mas", "mbak", "kak", "juri", "si", "mr", "ms", "host"]);
+
+  for (let i = 0; i < effectiveRoster.length; i++) {
+    const j = effectiveRoster[i];
+    const fullName = String(j?.name || "").trim();
+    if (!fullName) continue;
+    const fullLow = fullName.toLowerCase();
+    const tokens = fullLow.split(/\s+/).filter((t) => t.length >= 3 && !stopTitles.has(t));
+    const aliases = [fullLow, ...tokens];
+    if (i === 0) aliases.push("juri 1", "juri satu", "juri kiri", "j1");
+    if (i === 1) aliases.push("juri 2", "juri dua", "juri tengah", "j2");
+    if (i === 2) aliases.push("juri 3", "juri tiga", "juri kanan", "j3");
+    if (j.gender === "female") aliases.push("juri cewek", "juri cewe", "juri wanita", "mbak juri", "ibu juri", "bu juri");
+
+    const hit = aliases.some((alias) => {
+      if (!alias || alias.length < 2) return false;
+      const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return new RegExp(`\\b${escaped}\\b`, "i").test(low);
+    });
+    if (hit) {
+      matchedJudges.push({ index: i, name: fullName });
+    }
+  }
+
+  const targetJudgeIndex = matchedJudges.length > 0 ? matchedJudges[0].index : -1;
+  const targetJudgeName = matchedJudges.length > 0 ? matchedJudges[0].name : "";
+  const mentionedNamesText = matchedJudges.map((m) => m.name).join(" & ");
+  const mentionsAnyJudge = matchedJudges.length > 0 || /\b(?:juri|juri2|juri-juri|para\s+juri|kalian|panel|meja\s+juri|kalian\s+bertiga)\b/i.test(low);
+
+  // Check if text is clearly a classic pantun or explicit Q&A riddle (don't let a normal comma block social intents!)
+  const split = splitJokeSetupPunchline(clean);
+  const hasTwoPartPunch = Boolean(split.punchline && split.punchline.length >= 3);
+  const isClassicPantun = /\b(?:ikan\s+hiu|jalan[\s-]jalan\s+ke|buah\s+duku|buah\s+mangga|beli\s+\w+\s+di|makan\s+\w+\s+sama|cakep)\b/i.test(low);
+  const isExplicitRiddleWithAnswer = Boolean(
+    hasTwoPartPunch &&
+    (/\?/.test(split.setup) || /\b(?:karena|krn|soalnya|sebab|jawabannya|jawab:)\b/i.test(split.punchline)) &&
+    !mentionsAnyJudge
+  );
+
+  const praiseRe = /\b(?:cantik|ganteng|cakep|manis|keren|kece|baik\s+banget|ramah|ngefans|fans|idol|idola|sayang|gemes|lucu\s+banget\s+juri|senyum(?:nya)?|gaya\s+rambut|bajunya\s+bagus|outfit|batiknya|blazernya|pinter|pintar|cerdas|asik|seru\s+banget|the\s+best|terbaik|juara\s+banget|suka\s+sama|jatuh\s+cinta|naksir|bikin\s+salting|manis\s+banget|keren\s+banget|gokil\s+juri|jago\s+banget)\b/i;
+  const roastRe = /\b(?:galak|jutek|pelit|garing|sok\s+\w+|baper|tua|gendut|botak|kumis|kacamata(?:nya)?\s+(?:miring|tebel|aneh)|aneh|nggak\s+jelas|gak\s+jelas|ga\s+jelas|cemberut|marah\s+mulu|serem|ibu\s+kos|bapak\s+kos|pelit\s+nilai|curang|kaku|robot|kayak\s+ai|bot\s+ya|ai\s+ya|ngaco|ngawur|tidur|ngantuk|jelek|lebay|cringe|rese|nyebelin|sombong|muka\s+datar|nggak\s+bisa\s+ketawa|ga\s+bisa\s+ketawa|kurang\s+tidur|malah\s+ngelawak|gaje)\b/i;
+
+  // 2A) Mixed Praise + Roast directed at judges in the SAME message!
+  if (mentionsAnyJudge && praiseRe.test(low) && roastRe.test(low) && !isClassicPantun) {
+    return {
+      intent: "praise_judge",
+      targetJudgeIndex,
+      targetJudgeName: mentionedNamesText || "Para Juri",
+      matchedJudges,
+      directedAtAllJudges: matchedJudges.length !== 1,
+      summary: `Penonton barusan MEMUJI sekaligus MENYINDIR langsung ke ${mentionedNamesText || "para juri"} (BUKAN jokes biasa!). Setiap juri yang disebut WAJIB bereaksi personal sesuai apakah dia dipuji atau kena sindir!`
+    };
+  }
+
+  // 2B) Praise / Flattery / Compliment directed at a judge (or all judges)
+  if (mentionsAnyJudge && praiseRe.test(low) && !isClassicPantun && !isExplicitRiddleWithAnswer) {
+    return {
+      intent: "praise_judge",
+      targetJudgeIndex,
+      targetJudgeName: targetJudgeName || "Para Juri",
+      matchedJudges,
+      directedAtAllJudges: targetJudgeIndex < 0,
+      summary: targetJudgeName
+        ? `Penonton sedang MEMUJI / MENGGOMBAL langsung ke ${targetJudgeName} (BUKAN melempar jokes!).`
+        : "Penonton sedang MEMUJI para juri langsung (BUKAN melempar jokes!)."
+    };
+  }
+
+  // 3) Teasing / Roasting / Playful Criticism directed at a judge (or all judges)
+  if (mentionsAnyJudge && roastRe.test(low) && !isClassicPantun && !isExplicitRiddleWithAnswer) {
+    return {
+      intent: "roast_judge",
+      targetJudgeIndex,
+      targetJudgeName: targetJudgeName || "Para Juri",
+      matchedJudges,
+      directedAtAllJudges: targetJudgeIndex < 0,
+      summary: targetJudgeName
+        ? `Penonton sedang MENYINDIR / NGE-ROAST langsung ke ${targetJudgeName} (BUKAN jokes tentang hal lain!).`
+        : "Penonton sedang MENYINDIR / NGE-ROAST para juri langsung (BUKAN jokes biasa!)."
+    };
+  }
+
+  // 4) Unanswered Riddle / Tebak-Tebakan (viewer asks a riddle expecting judges to GUESS!)
+  const riddleQuestionRe = /\b(?:hewan\s+apa|ikan\s+apa|buah\s+apa|kota\s+apa|negara\s+apa|sayur\s+apa|artis\s+apa|benda\s+apa|makanan\s+apa|minuman\s+apa|pintu\s+apa|sapi\s+apa|ayam\s+apa|kucing\s+apa|kuda\s+apa|burung\s+apa|orang\s+apa|mobil\s+apa|uang\s+apa|apa\s+bedanya|apa\s+persamaannya|tebak\s+dong|coba\s+tebak|([a-z]+)[,\s]+\1\s+apa)\b/i;
+  const whyNoAnswerRe = /^(?:kenapa|mengapa|knp)\s+.{6,}$/i;
+  const hasAnswerWord = /\b(?:karena|krn|soalnya|sebab|jawabannya|jawab:|ya\s+itu|yaitu)\b/i.test(low);
+  if (!hasTwoPartPunch && !hasAnswerWord && (riddleQuestionRe.test(low) || (whyNoAnswerRe.test(low) && !/\b(?:juri|kalian|aku|gue|gw)\b/i.test(low)))) {
+    return {
+      intent: "riddle_unanswered",
+      targetJudgeIndex,
+      targetJudgeName,
+      matchedJudges,
+      directedAtAllJudges: true,
+      summary: "Penonton melempar TEBAK-TEBAKAN TANPA JAWABAN! Juri WAJIB mencoba MENEBAK jawabannya secara kocak & bertanya balik apa jawaban aslinya."
+    };
+  }
+
+  // 5) Real Question / Curhat / Asking Advice or Solutions (allow conversational commas!)
+  const adviceOrQuestionRe = /\b(?:kasih\s+saran|minta\s+saran|kasih\s+solusi|minta\s+solusi|solusinya|saran\s+dong|tips\s+dong|minta\s+tips|minta\s+pendapat|gimana\s+cara|bagaimana\s+cara|cara\s+biar|biar\s+semangat|gimana\s+dong|enaknya\s+gimana|menurut\s+(?:juri|kalian|bang|bu|om|mas|kamu)|enaknya\s+(?:makan|ngapain|beli|kemana)|lagi\s+galau|galau|curhat|diputusin|putus\s+cinta|dighosting|ghosting|ditolak\s+gebetan|lagi\s+sedih|lagi\s+pusing|pusing\s+mikirin|lagi\s+stres|stres\s+kerja|capek\s+kerja|capek\s+kuliah|lagi\s+capek|bingung\s+mau|lagi\s+bingung|butuh\s+motivasi|rekomendasi|udah\s+makan|sudah\s+makan|lagi\s+ngapain|kalian\s+lagi|kalian\s+akur|boleh\s+nanya|mau\s+nanya|tanya\s+dong)\b/i;
+  if (!isClassicPantun && !isExplicitRiddleWithAnswer && (adviceOrQuestionRe.test(low) || (mentionsAnyJudge && /\?$/.test(clean)))) {
+    return {
+      intent: "question_advice",
+      targetJudgeIndex,
+      targetJudgeName: targetJudgeName || "Para Juri",
+      matchedJudges,
+      directedAtAllJudges: targetJudgeIndex < 0,
+      summary: "Penonton sedang BERTANYA / CURHAT / MINTA SOLUSI ke juri (BUKAN jokes!). Jawab dengan tulus, nyambung, kocak & solutif seperti manusia asli."
+    };
+  }
+
+  // 6) Friendly substantive chat directed straight at a judge
+  if (mentionsAnyJudge && !hasTwoPartPunch && !isClassicPantun && clean.split(/\s+/).length <= 12) {
+    const hasComedyCue = /\b(?:kayak|seperti|ibarat|ternyata|padahal|tapi\s+malah|ujung[\s-]ujungnya|beda(?:nya)?)\b/i.test(low);
+    if (!hasComedyCue) {
+      return {
+        intent: "casual_chat",
+        targetJudgeIndex,
+        targetJudgeName: targetJudgeName || "Para Juri",
+        directedAtAllJudges: targetJudgeIndex < 0,
+        summary: targetJudgeName
+          ? `Penonton sedang NGOBROL / MENYAPA langsung ke ${targetJudgeName}. Balas akrab dan hidup seperti host acara LIVE beneran!`
+          : "Penonton sedang NGOBROL SANTAI dengan para juri. Balas hangat, lucu, dan ajak interaksi!"
+      };
+    }
+  }
+
+  return {
+    intent: "joke_or_pantun",
+    targetJudgeIndex,
+    targetJudgeName,
+    directedAtAllJudges: false,
+    summary: "Penonton melempar JOKES / PANTUN / KOMEDI untuk dinilai dan dikomentari secara hidup."
+  };
+}
+
+// Fast 0ms Smart Indonesian Joke / Pantun / Tebak-Tebakan / Interactive Judge Classifier (for Auto-Filter onlyJokesMode!)
+export function classifyIncomingJokeHeuristic(rawText = "", roster = JUDGES_ROSTER) {
+  const clean = String(rawText || "").replace(/\s+/g, " ").trim();
+  if (!clean) return { isJoke: false, intent: "spam", reason: "kosong" };
 
   // Strip emojis/punctuation to inspect actual alphanumeric words
   const alphaOnly = clean.replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
@@ -583,45 +729,57 @@ export function classifyIncomingJokeHeuristic(rawText = "") {
 
   // Pure emojis / symbols / single ultra-short word
   if (words.length === 0 || low.length < 4) {
-    return { isJoke: false, reason: "terlalu singkat / emoji saja" };
+    return { isJoke: false, intent: "spam", reason: "terlalu singkat / emoji saja" };
   }
 
   // Obvious non-joke greetings, attendance check-ins, mic checks, chat reactions, follow requests
   const nonJokeExactRe = /^(?:halo+|hai+|hey+|hi+|p+|pp+|tes+|test+|cek(?:\s+sound)?|hadir+|absen+|nyimak+|ikut+|join+|next+|gas+|mantap+|keren+|gokil+|lucu+|ngakak+|wkwk+|haha+|hihi+|hehe+|bang+|kak+|min+|bro+|sis+|mas+|mbak+|om+|tante+|salam+|assalamualaikum|pagi+|siang+|sore+|malam+|selamat\s+(?:pagi|siang|sore|malam)|follback|folback|spill|info+|apa\s+kabar|lagi\s+apa|dari\s+mana|orang\s+mana)$/i;
   if (nonJokeExactRe.test(low)) {
-    return { isJoke: false, reason: "sapaan / reaksi singkat" };
+    return { isJoke: false, intent: "spam", reason: "sapaan / reaksi singkat" };
   }
 
   const nonJokePhraseRe = /^(?:(?:halo+|hai+|hey+|assalamualaikum|salam|absen|hadir|nyimak|cek\s+sound|salam\s+kenal|permisi|punten|selamat\s+(?:pagi|siang|sore|malam))(?:\s+(?:bang|kak|bro|min|mas|mbak|gan|om|semua|semuanya|guys|gaes|dari|di|kota|medan|jakarta|bandung|surabaya|jogja|bali|makassar|palembang|bekasi|depok|tangerang|bogor|semarang|malang|solo|lampung|riau|aceh|papua|kalimantan|sulawesi|jawa|sumatra|hadir|absen|nyimak|ya|dong|nih|nihh|kakak|abang|bos|cu[yk]))*)$/i;
   if (nonJokePhraseRe.test(low)) {
-    return { isJoke: false, reason: "sapaan / absen daerah" };
+    return { isJoke: false, intent: "spam", reason: "sapaan / absen daerah" };
   }
 
   if (/^(?:absen|hadir|salam)\s+(?:dari|dr|di)\s+/i.test(low) && words.length <= 6 && !/[?,]/.test(clean)) {
-    return { isJoke: false, reason: "absen daerah" };
+    return { isJoke: false, intent: "spam", reason: "absen daerah" };
   }
   if (/^(?:bang|kak|min|mas|bro)\s+(?:sapa|baca|follback|folback|spill|nama|asal|tinggal|umur|game\s+apa|apk\s+apa|pakai\s+apa|pake\s+apa|link|cara\s+main)/i.test(low) && words.length <= 8) {
-    return { isJoke: false, reason: "pertanyaan obrolan biasa" };
+    return { isJoke: false, intent: "spam", reason: "pertanyaan teknis obrolan biasa" };
+  }
+
+  // Detect real viewer-to-judge social interactions (praise, roast, riddles, advice/questions, banter!)
+  const intentInfo = detectCommentIntent(clean, roster);
+  if (
+    intentInfo.intent === "praise_judge" ||
+    intentInfo.intent === "roast_judge" ||
+    intentInfo.intent === "riddle_unanswered" ||
+    intentInfo.intent === "question_advice" ||
+    (intentInfo.intent === "casual_chat" && words.length >= 3)
+  ) {
+    return { isJoke: true, intent: intentInfo.intent, reason: intentInfo.summary };
   }
 
   // Positive signals: Pantun, Tebak-Tebakan, Twist, Question-Answer, Comma split, or multi-word comedy setup
   const hasRiddleSignal = /\?|([a-z]+)[,\s]+\1\s+apa|\b(?:kenapa|mengapa|knp|apa\s+bedanya|apa\s+persamaannya|hewan\s+apa|buah\s+apa|ikan\s+apa|kota\s+apa|negara\s+apa|sayur\s+apa|artis\s+apa|benda\s+apa|makanan\s+apa|minuman\s+apa|pintu\s+apa|sapi\s+apa|ayam\s+apa|kucing\s+apa|kuda\s+apa|burung\s+apa|ikan\s+hiu|jalan[\s-]jalan\s+ke|buah\s+duku|buah\s+mangga|beli\s+\w+\s+di|makan\s+\w+\s+sama|cakep|jawabannya|jawab:|kayak\s+|seperti\s+|ibarat\s+|eh\s+ternyata|padahal\s+|tapi\s+malah|ujung[\s-]ujungnya|beda(?:nya)?)\b/i.test(clean);
   if (hasRiddleSignal) {
-    return { isJoke: true, reason: "pola komedi / pantun / tebak-tebakan" };
+    return { isJoke: true, intent: "joke_or_pantun", reason: "pola komedi / pantun / tebak-tebakan" };
   }
 
   // Comma-separated 2-clause text (e.g. short pantun/gombalan)
   const commaIdx = clean.indexOf(",");
   if (commaIdx >= 5 && commaIdx <= clean.length - 5 && words.length >= 4) {
-    return { isJoke: true, reason: "kalimat 2 klausa / pantun" };
+    return { isJoke: true, intent: "joke_or_pantun", reason: "kalimat 2 klausa / pantun" };
   }
 
   // Short casual chat (< 4 words without any comedy pattern) -> likely non-joke chatter
   if (words.length < 4) {
-    return { isJoke: false, reason: "komentar terlalu singkat (bukan jokes)" };
+    return { isJoke: false, intent: "spam", reason: "komentar terlalu singkat (bukan jokes)" };
   }
 
-  return { isJoke: true, reason: "cerita / one-liner komedi" };
+  return { isJoke: true, intent: "joke_or_pantun", reason: "cerita / one-liner komedi" };
 }
 
 export function splitJokeSetupPunchline(rawText = "") {

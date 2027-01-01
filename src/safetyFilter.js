@@ -120,9 +120,9 @@ export function censorUnsafeText(text = "") {
 const AI_HARSH_REGEX = /\b(bodoh|tolol|goblok|bego|gendut|gembrot|bantet|pesek|buluk|dekil|burik|jelek banget|cacat|ompong|botak|anjing|babi|bangsat|mampus|sampah|pecundang|judol|slot|gacor|maxwin|transfer|whatsapp|rekening|kafir|prabowo|anies|jokowi|gibran)\b/i;
 
 const SAFE_AI_FALLBACKS = [
-  "Wah menarik banget nih jokes-nya! Kreatif dan bikin suasana panggung makin hidup!",
-  "Haha ada-ada saja plesetannya! Boleh juga idenya, langsung kita kasih skor ya!",
-  "Keren banget keberaniannya naik panggung malam ini! Yuk kita lihat total nilainya!"
+  "Aduh bentar deh, ini panggung lagi panas-panasnya nih, lanjut terus dong!",
+  "Hahahaha santai dulu, baru juga mulai udah bikin meja juri rame nih!",
+  "Wah berani juga ya naik ke mic malam ini, coba kita lihat skor dari meja juri!"
 ];
 
 export function sanitizeAiResult(result, displayName = "Peserta", honorific = "Kak") {

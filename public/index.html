@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>PANGGUNG JOKES RECEH 3D — All-in-One LIVE Game</title>
   <link rel="icon" href="/app-icon.png" />
-  <link rel="stylesheet" href="/css/style.css?v=837" />
+  <link rel="stylesheet" href="/css/style.css?v=839" />
   <script src="/socket.io/socket.io.js"></script>
   <script type="importmap">
   {
@@ -30,14 +30,27 @@
       <!-- Clean Mode 1-Click Restore Eye Button (Visible ONLY when Host hides HUD!) -->
       <button id="btn-restore-hud" class="hud-restore-btn hidden" title="Tampilkan HUD & Kontrol">👁️ Tampilkan HUD</button>
 
+      <!-- Discreet Hover-Reveal Controls when Desktop Safe-HUD Mode is ON (0% visible to TikTok LIVE until mouse hovers top-left or F2!) -->
+      <div id="safe-hud-hover-zone" class="safe-hud-hover-zone" aria-label="Kontrol Cepat Mode Aman LIVE">
+        <button id="btn-safe-hover-menu" type="button" class="corner-icon-btn" title="Buka Menu & Pengaturan (☰)">☰ <span>Menu</span></button>
+        <label class="corner-safe-check active" title="Matikan / Nyalakan Mode Aman HUD Desktop (Shortcut: F2)">
+          <input id="chk-desktop-safe-hud-hover" type="checkbox" checked />
+          <span>🛡️ Aman LIVE</span>
+        </label>
+      </div>
+
       <!-- UNIFIED FLEXBOX TOP BAR + SLEEK BROADCAST HUD (Zero Overlap on BOTH Desktop 16:9 & Portrait 9:16!) -->
       <header id="stage-hud-top" class="stage-hud-top">
         <div class="hud-top-row">
-          <!-- Left Controls (Hidden in OBS & Main Menu) -->
+          <!-- Left Controls (Hidden in OBS, Safe-HUD Mode & Main Menu) -->
           <div id="ingame-corner-bar" class="ingame-corner-left hidden">
             <button id="btn-open-hamburger" class="corner-icon-btn" title="Menu & Pengaturan (☰)">☰ <span>Menu</span></button>
             <button id="btn-open-obs-layout" class="corner-icon-btn subtle" title="Atur Skala & Posisi UI OBS / TikTok">📐 <span>Layout</span></button>
             <button id="btn-toggle-hud" class="corner-icon-btn subtle" title="Mode Bersih (Sembunyikan HUD)">👁️ <span>Bersih</span></button>
+            <label id="lbl-desktop-safe-hud" class="corner-safe-check" title="Mode Aman Capture TikTok LIVE Desktop — Sembunyikan semua tombol admin, Kredit 11Labs, OBS Mirror & Antrean (Tersimpan permanen)">
+              <input id="chk-desktop-safe-hud-bar" type="checkbox" />
+              <span>🛡️ Aman LIVE</span>
+            </label>
           </div>
 
           <!-- Ultra-Sleek 1-Line Translucent Broadcast Pill (Keeps 3D Stage & Neon Sign Wide Open!) -->
@@ -523,9 +536,9 @@
                 <div class="input-row-2" style="margin-top:8px;">
                   <label class="field-lbl">Otak AI Evaluasi
                     <select id="sel-ai-provider">
-                      <option value="auto">Auto (Gemini → Groq → OpenAI)</option>
-                      <option value="gemini">Google Gemini</option>
-                      <option value="groq">Groq Llama</option>
+                      <option value="auto">Auto (Gemini 3 → Groq 120B → OpenAI)</option>
+                      <option value="gemini">Google Gemini 3</option>
+                      <option value="groq">Groq AI (GPT-OSS 120B)</option>
                       <option value="openai">OpenAI</option>
                       <option value="offline">Offline Instant</option>
                     </select>
@@ -759,6 +772,24 @@
 
             <!-- TAB 5: TAMPILAN KOMENTAR PENONTON & HUD -->
             <div class="d-pane" data-pane="display">
+              <div class="set-box safe-hud-box">
+                <div class="set-box-head">
+                  <strong>🛡️ Mode Aman HUD Desktop (Capture Landscape TikTok LIVE)</strong>
+                  <span class="status-pill" style="background:rgba(16,185,129,0.2);color:#6ee7b7;border-color:rgba(52,211,153,0.45);">Anti-Reset</span>
+                </div>
+                <div class="mini-note" style="margin-bottom:8px;">
+                  Aktifkan saat menangkap jendela Desktop versi <strong>Landscape</strong> langsung ke TikTok LIVE Studio. Semua tombol admin (Menu, Layout, Karakter, Invite, Kredit 11Labs, OBS Mirror, Antrean Live &amp; Dock bawah) otomatis disembunyikan agar bebas <em>Live Restriction</em>, sementara link <code>?obs=1</code> Portrait tetap tidak berubah.
+                </div>
+                <label class="toggle-row">
+                  <span>🛡️ Aktifkan HUD Aman TikTok LIVE di Desktop <small>(Tersimpan permanen walau refresh/restart • Hover pojok kiri atas atau tekan F2 untuk buka Menu)</small></span>
+                  <input id="chk-desktop-safe-hud" type="checkbox" />
+                </label>
+                <label class="toggle-row">
+                  <span>🎛️ Tetap Tampilkan Dock Kontrol Bawah (Mic/Nilai/Kamera) di Mode Aman <small>(Matikan untuk layar siaran 100% bersih)</small></span>
+                  <input id="chk-desktop-safe-show-dock" type="checkbox" />
+                </label>
+              </div>
+
               <div class="set-box">
                 <div class="set-box-head"><strong>💬 Tampilan Kartu Komentar Penonton</strong></div>
                 <label class="toggle-row">
@@ -922,6 +953,6 @@
     </div>
   </main>
 
-  <script type="module" src="/js/app.js?v=837"></script>
+  <script type="module" src="/js/app.js?v=839"></script>
 </body>
 </html>

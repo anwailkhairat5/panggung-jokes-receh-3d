@@ -10,6 +10,7 @@ import {
   VERDICT_META,
   splitJokeSetupPunchline,
   classifyIncomingJokeHeuristic,
+  detectCommentIntent,
   resolveEffectiveAiJudges,
   normalizeJudgePersonaKey
 } from "./comedyPresets.js";
@@ -19,7 +20,7 @@ let groqCooldownUntil = 0;
 let openaiCooldownUntil = 0;
 let offlineRotator = 0;
 
-// 1) HARDCODED CLICHÉ BLACKLIST — Strictly banned in both LLM prompts & offline fallback!
+// 1) HARDCODED CLICHÉ & ROBOTIC AI-SLOP BLACKLIST — Strictly banned in both LLM prompts & offline fallback!
 export const CLICHE_BLACKLIST = [
   "sambil ngopi",
   "lupa daratan",
@@ -31,12 +32,20 @@ export const CLICHE_BLACKLIST = [
   "bikin sakit perut",
   "bapak-bapak banget",
   "bapak bapak banget",
-  "perut saya kram"
+  "perut saya kram",
+  "lelucon yang sangat",
+  "candaan yang sangat",
+  "sangat kreatif dan",
+  "menghibur sekali",
+  "sebagai juri saya",
+  "penampilan yang luar biasa"
 ];
 
-// 2) ROLLING ANTI-REPETITION MEMORY — Last 10 lines spoken across all judges
-const MAX_RECENT_LINES = 10;
+// 2) ROLLING ANTI-REPETITION & MULTI-TURN CONVERSATION MEMORY (Remembers last 5 live stage rounds!)
+const MAX_RECENT_LINES = 12;
+const MAX_STAGE_TURNS = 5;
 const recentJudgeLines = [];
+const recentStageTurns = [];
 
 export function getRecentJudgeLines() {
   return [...recentJudgeLines];
@@ -44,9 +53,10 @@ export function getRecentJudgeLines() {
 
 export function resetJudgeMemory() {
   recentJudgeLines.length = 0;
+  recentStageTurns.length = 0;
 }
 
-function recordJudgeLines(lines = []) {
+function recordJudgeLines(lines = [], turnMeta = null) {
   for (const raw of lines) {
     const clean = String(raw || "").trim();
     if (!clean) continue;
@@ -55,20 +65,80 @@ function recordJudgeLines(lines = []) {
       recentJudgeLines.shift();
     }
   }
+  if (turnMeta && turnMeta.comment) {
+    recentStageTurns.push({
+      speaker: String(turnMeta.speaker || "Penonton").trim(),
+      comment: String(turnMeta.comment || "").trim().slice(0, 140),
+      intent: String(turnMeta.intent || "joke_or_pantun"),
+      replies: Array.isArray(turnMeta.replies) ? turnMeta.replies.slice(0, 3) : []
+    });
+    if (recentStageTurns.length > MAX_STAGE_TURNS) {
+      recentStageTurns.shift();
+    }
+  }
 }
 
-// 4) RANDOMIZED REACTION ANGLES — Shuffled per turn so each judge reacts from a fresh angle
+// 4) FREE-FORM SITUATIONAL CHEMISTRY CUES (Loose inspiration, NOT robotic rigid templates!)
 export const REACTION_ANGLES = [
-  "Tanggapi dengan pertanyaan balik yang absurd",
-  "Bandingkan jokes-nya dengan kejadian sehari-hari",
-  "Pura-pura mikir keras baru paham",
-  "Puji atau ejek dari sudut pandang logika",
-  "Kasih reaksi spontan super singkat tanpa basa-basi",
-  "Bikin pelesetan singkat dari punchline-nya"
+  "Reaksi spontan apa adanya sesuai isi komentar penonton, boleh nyeletuk bebas atau lempar pertanyaan balik",
+  "Bahas nyambung dengan pengalaman nyata sehari-hari atau nimbrung komentar juri sebelah",
+  "Tanggapi timing, pelesetan, atau niat asli penonton dengan gaya ngobrol santai tanpa basa-basi kaku",
+  "Boleh godain juri sebelah, pura-pura mikir dulu, atau lempar balasan tak terduga yang cerdas",
+  "Bicara bebas kayak obrolan podcast komedi asli, boleh agak santai bercerita atau nyeletuk cepat",
+  "Bantah atau komporin pendapat juri lain di meja biar suasana panggung makin hidup"
 ];
 
 let lastAngleSeed = -1;
-function pickThreeDistinctAngles() {
+function pickThreeDistinctAngles(intentInfo = null, roster = JUDGES_ROSTER) {
+  const intent = intentInfo?.intent || "joke_or_pantun";
+  const matched = Array.isArray(intentInfo?.matchedJudges) ? intentInfo.matchedJudges : [];
+  const tIdx = Number(intentInfo?.targetJudgeIndex ?? -1);
+  const tName = intentInfo?.targetJudgeName || "juri sebelah";
+
+  if (intent === "praise_judge" && matched.length >= 2) {
+    return [0, 1, 2].map((i) => {
+      const isHit = matched.some((m) => m.index === i);
+      return isHit
+        ? `Kamu (${roster[i]?.name}) disebut langsung! Baca baik-baik apakah kamu lagi dipuji atau malah kena sindir di kalimat penonton, lalu balas secara personal & bebas!`
+        : `Nimbrung lihat ${tName} barusan dibahas penonton — godain mereka pakai nama aslinya & bikin suasana meja makin seru!`;
+    });
+  }
+  if (intent === "praise_judge") {
+    return [0, 1, 2].map((i) =>
+      i === tIdx
+        ? `Kamu (${roster[i]?.name}) yang dipuji langsung! Bereaksi personal bebas seperti manusia beneran (salting / ge-er / curiga mau nyogok nilai / balas goda) — JANGAN anggap ini jokes!`
+        : `Godain ${tName} yang barusan dipuji penonton pakai namanya, ledek atau tuduh penonton lagi cari muka!`
+    );
+  }
+  if (intent === "roast_judge") {
+    return [0, 1, 2].map((i) =>
+      i === tIdx
+        ? `Kamu (${roster[i]?.name}) yang kena sindir langsung! Bela diri & balas ledek penonton secara lepas dan lucu, jangan dianggap jokes biasa!`
+        : `Ketawain atau komporin ${tName} yang barusan kena roast penonton pakai namanya!`
+    );
+  }
+  if (intent === "riddle_unanswered") {
+    return [
+      "Benar-benar COBA MENEBAK jawaban tebak-tebakan ini dengan logika kreatif/kocakmu sendiri, lalu tanya balik ke penonton bener nggak!",
+      "Tanggapi tebakan Juri 1 (boleh ejek atau sanggah), lalu kasih tebakan versimu sendiri yang beda & desak penonton kasih tahu jawabannya!",
+      "Ikut mikir keras atau lempar tebakan paling kocak/absurd, lalu pancing penonton buat nulis jawabannya di komentar berikutnya!"
+    ];
+  }
+  if (intent === "question_advice") {
+    return [
+      "Jawab langsung pertanyaan/curhat penonton dengan tulus, hangat, kocak, dan kasih solusi nyata yang kepikiran di kepalamu",
+      "Kasih sudut pandang atau solusi praktis/realistis versi karaktermu (boleh agak nyelekit tapi tetap bantu & relate!)",
+      "Timpalin saran dua juri tadi, kasih tips santai + lempar pertanyaan balik yang bikin penonton merasa didengerin!"
+    ];
+  }
+  if (intent === "casual_chat") {
+    return [
+      "Balas ngobrol akrab & spontan kayak host manusia asli di panggung LIVE, boleh nanya balik ke penonton",
+      "Ikut nimbrung obrolan Juri 1 & penonton dengan gaya khasmu yang cair",
+      "Bercandain juri sebelah lalu ajak penonton lanjut ngobrol atau lempar tebak-tebakan seru!"
+    ];
+  }
+
   const pool = [...REACTION_ANGLES];
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -135,11 +205,13 @@ function extractLeadingExpressionTag(rawText = "") {
   return m ? m[1] : "";
 }
 
-// Strip stage-direction tags from visible subtitle while preserving clean natural text (max 15 words!)
-function cleanSubtitleAndCapWords(text = "", maxWords = 15) {
+// Strip stage-direction tags, markdown asterisks (*word*), and stray CJK leaks while allowing free natural speech
+function cleanSubtitleAndCapWords(text = "", maxWords = 52) {
   let out = banChatLaughSlang(
     String(text || "")
       .replace(/\[[^\]]*\]/g, " ")
+      .replace(/[*_`~]+/g, "")
+      .replace(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+/g, " ")
       .replace(/\s+/g, " ")
       .trim()
   );
@@ -227,14 +299,25 @@ function normalizeReactionByPersona(raw, persona, score) {
 }
 
 function pickFreshLine(candidates = [], recentSet = []) {
-  const recentLower = recentSet.map((s) => s.toLowerCase());
+  const stripTag = (s) => String(s || "").replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  const recentLower = recentSet.map((s) => stripTag(s));
   const nonRepeated = candidates.filter((c) => {
-    const low = c.toLowerCase();
+    const low = stripTag(c);
     const prefix = low.split(/\s+/).slice(0, 3).join(" ");
     return !containsBlacklistedCliche(low) && !recentLower.some((r) => r === low || (prefix.length >= 6 && r.startsWith(prefix)));
   });
   const list = nonRepeated.length > 0 ? nonRepeated : candidates;
   return list[Math.floor(Math.random() * list.length)] || candidates[0];
+}
+
+function formatNaturalJudgeName(raw = "") {
+  const clean = String(raw || "").trim();
+  if (!clean) return "juri sebelah";
+  return clean
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : ""))
+    .join(" ");
 }
 
 function buildPersonaOfflinePool(persona, { call, name, kw1, kw2, score }) {
@@ -350,57 +433,183 @@ function applyCustomPersonalityOffline(baseLine, customPersonality = "", { call,
   if (!cp) return baseLine;
   const low = cp.toLowerCase();
 
-  // Extract a custom topic/catchphrase word if host wrote e.g. "sering bahas kopi" / "suka bilang mantap"
-  const topicMatch = cp.match(/(?:bahas|ngomongin|soal|suka|bilang|pakai kata|sebut|ngomong)\s+["']?([a-z0-9\s-]{3,22})["']?/i);
-  const customHook = topicMatch ? topicMatch[1].replace(/[.,!?;]+$/, "").trim() : "";
-
   if (/(jawa|ngapak|jogja|solo|suroboyo|medok|semarang)/i.test(low)) {
     const jawaPool = score >= 7
       ? [
-          `Walah ${call} ${name}, jokes ${kw1} niki jan lucu tenan lho, mantap!`,
+          `Walah ${call} ${name}, soal ${kw1} niki jan lucu tenan lho, mantap!`,
           `Niki lho ${call} ${name}, soal ${kw1} iso gawe ngguyu ngakak tenan!`
         ]
       : [
-          `Waduh ${call} ${name}, jokes ${kw1} niki kok rada garing yo, ngapunten!`,
+          `Waduh ${call} ${name}, soal ${kw1} niki kok rada garing yo, ngapunten!`,
           `Alon-alon ${call} ${name}, soal ${kw1} durung kena ning ati, coba maneh!`
         ];
     return jawaPool[Math.abs(offlineRotator + score) % jawaPool.length];
   }
   if (/(sunda|bandung|barudak|euy|pisan)/i.test(low)) {
     return score >= 7
-      ? `Euleuh ${call} ${name}, jokes ${kw1} ieu mah lucu pisan euy, mantap!`
+      ? `Euleuh ${call} ${name}, soal ${kw1} ieu mah lucu pisan euy, mantap!`
       : `Aduh ${call} ${name}, soal ${kw1} teh rada garing euy, hampura nya!`;
   }
   if (/(betawi|jakarta|gue|lo|abang|mpok)/i.test(low)) {
     return score >= 7
-      ? `Buset dah ${name}, jokes ${kw1} lo beneran pecah bet dah!`
-      : `Et dah ${name}, jokes ${kw1} begini doang mah masih kurang nendang!`;
+      ? `Buset dah ${name}, soal ${kw1} lo beneran pecah bet dah!`
+      : `Et dah ${name}, soal ${kw1} begini doang mah masih kurang nendang!`;
   }
   if (/(inggris|english|bule|jaksel)/i.test(low)) {
     return score >= 7
-      ? `Honestly ${name}, that ${kw1} joke is literally so funny, valid banget!`
+      ? `Honestly ${name}, soal ${kw1} ini literally so funny, valid banget!`
       : `Wait ${name}, soal ${kw1} ini kinda dry sih, which is kurang kena!`;
   }
   if (/(wibu|anime|jepang|sensei|sugoi|nani)/i.test(low)) {
     return score >= 7
-      ? `Sugoi ${name}-san! Jokes soal ${kw1} ini beneran anime plot twist banget!`
-      : `Nani?! ${name}-san, jokes ${kw1} ini masih kurang power-nya deh!`;
+      ? `Sugoi ${name}-san! Soal ${kw1} ini beneran anime plot twist banget!`
+      : `Nani?! ${name}-san, soal ${kw1} ini masih kurang power-nya deh!`;
   }
   if (/(galak|kejam|pedas|roast|judes|marah)/i.test(low)) {
     return score >= 7
       ? `Hmph ${name}, lumayan sih soal ${kw1}, tapi jangan besar kepala dulu!`
-      : `Astaga ${name}, jokes ${kw1} segaring ini berani naik panggung? Skor ${score}!`;
+      : `Astaga ${name}, soal ${kw1} segaring ini berani naik panggung?`;
   }
   if (/(sopan|lembut|ramah|baik|penyemangat|bijak)/i.test(low)) {
     return score >= 7
-      ? `Wah terima kasih ${call} ${name}, candaan soal ${kw1} ini menghibur sekali!`
-      : `Semangat terus ya ${call} ${name}, ide soal ${kw1} sudah kreatif, tinggal diasah!`;
-  }
-  if (customHook && !baseLine.toLowerCase().includes(customHook.toLowerCase())) {
-    const trimmed = baseLine.replace(/[.!?]+$/, "");
-    return `${trimmed}, jadi inget ${customHook}!`;
+      ? `Wah makasih ${call} ${name}, bahasan soal ${kw1} ini beneran bikin suasana jadi hangat!`
+      : `Semangat terus ya ${call} ${name}, ide soal ${kw1} sudah kreatif kok, tinggal diasah lagi!`;
   }
   return baseLine;
+}
+
+function buildSituationalOfflinePool(persona, intentInfo, { idx, judgeName, otherName, call, name, kw1, kw2, score }) {
+  const intent = intentInfo?.intent || "joke_or_pantun";
+  const isTarget = intentInfo?.targetJudgeIndex === idx;
+  const targetName = formatNaturalJudgeName(intentInfo?.targetJudgeName || otherName || "juri sebelah");
+  const coJudgeName = formatNaturalJudgeName(otherName || "juri sebelah");
+
+  if (intent === "praise_judge") {
+    if (isTarget) {
+      if (persona === "jutek") {
+        return [
+          `Eitss ${call} ${name}, jangan coba-coba nyogok saya pakai pujian ya... tapi makasih deh.`,
+          `Hmph, pujianmu nggak bakal beli nilai saya, ${name}... eh tapi jujur mata kamu jeli juga.`
+        ];
+      }
+      if (persona === "gaul") {
+        return [
+          `[nada gaul] Waduh ${name}, jujurly gue langsung salting nih dipuji gitu! Emang paling ngerti dah!`,
+          `[nada gaul] Eh gila ${call} ${name}, bisa aja bikin gue terbang! Lagi butuh nilai bagus ya bro?`
+        ];
+      }
+      return [
+        `[ngakak] Hahahaha! Waduh ${call} ${name}, gue langsung ge-er nih! Tenang, hatiku udah meleleh!`,
+        `[cekikikan] Hihihi aduh makasih lho ${call} ${name}, awas nanti juri sebelah pada sirik nih!`
+      ];
+    }
+    if (persona === "jutek") {
+      return [
+        `Wah ${name}, ini lagi ikut panggung komedi atau lagi nyogok ${targetName} biar dapet skor gede?`,
+        `Tuh lihat muka ${targetName} langsung melayang dipuji ${call} ${name}. Profesional dikit dong!`
+      ];
+    }
+    if (persona === "gaul") {
+      return [
+        `[nada gaul] Woy lihat ${targetName} langsung salting brutal bro! Fix ${name} lagi main strategi nyogok nih!`,
+        `[nada gaul] Jujurly ${targetName} udah senyum-senyum sendiri tuh! Aku kapan dipuji nih ${call} ${name}?`
+      ];
+    }
+    return [
+      `[ngakak] Hahahaha! Lihat tuh ${targetName} langsung salting dipuji ${call} ${name}! Taktik nyogok ya?`,
+      `[cekikikan] Hihihi waduh ${targetName} mukanya langsung merah merona nih, hati-hati luluh!`
+    ];
+  }
+
+  if (intent === "roast_judge") {
+    if (isTarget) {
+      if (persona === "jutek") {
+        return [
+          `Enak aja ${call} ${name} nyindir saya! Saya bukan galak, standar humor saya aja yang berkelas!`,
+          `Wah berani juga kamu nge-roast saya langsung di depan mic, ${name}! Sini tunjukin jokes beneranmu!`
+        ];
+      }
+      if (persona === "gaul") {
+        return [
+          `[nada gaul] Woy ${name}, kok malah gue yang kena serang sih bro?! Santai dong, juri juga punya perasaan!`,
+          `[nada gaul] Waduh kena mental nih gue! Awas ya ${call} ${name}, habis ini gue balas roast!`
+        ];
+      }
+      return [
+        `[ngakak] Hahahaha! Lho kok malah aku yang disindir ${call} ${name}?! Berani banget lu naik panggung!`,
+        `[cekikikan] Waduh ${call} ${name}, aku cuma duduk manis di sini lho kok ikut kena semprot juga!`
+      ];
+    }
+    if (persona === "jutek") {
+      return [
+        `Tumben saya setuju sama penonton. Tuh ${targetName}, dengerin evaluasi jujur dari ${call} ${name}!`,
+        `Nah kan ${targetName}, bukan cuma saya doang yang mikir gitu. Bagus juga keberanianmu, ${name}.`
+      ];
+    }
+    if (persona === "gaul") {
+      return [
+        `[nada gaul] Asli no debat, ${targetName} langsung kena mental bro! Emang berani banget si ${name}!`,
+        `[nada gaul] Sabar ya ${targetName}, sekali-kali juri yang di-roast penonton biar panggung makin panas!`
+      ];
+    }
+    return [
+      `[ketawa brutal] BUAHAHAHAHA! Kena mental langsung tuh ${targetName}! Emang berani banget si ${name}!`,
+      `[ngakak] Hahahaha! Aduh ${targetName}, langsung dibalikin sama ${call} ${name} tuh!`
+    ];
+  }
+
+  if (intent === "riddle_unanswered") {
+    if (persona === "receh") {
+      return [
+        `[cekikikan] Hihihi bentar ${call} ${name}, soal ${kw1} ya? Jangan-jangan jawabannya ada hubungannya sama ${kw2}? Kasih tau dong!`,
+        `[ngakak] Hahaha gue nyerah mikir soal ${kw1}! Cepet tulis jawabannya di chat dong ${name}, penasaran banget!`
+      ];
+    }
+    if (persona === "jutek") {
+      return [
+        `Bentar, jangan bilang tebak-tebakan ${kw1} ini jawabannya pelesetan maksa lagi. Apaan sih jawabannya, ${name}?`,
+        `Saya tebak ujungnya pasti ngawur soal ${kw1}. Coba deh ${call} ${name}, apa jawaban benerannya?`
+      ];
+    }
+    return [
+      `[nada gaul] Jujurly otak gue nge-lag mikirin ${kw1} ini bro! Tebakan gue salah mulu, spill jawabannya dong ${name}!`,
+      `[cekikikan] Hihihi jangan gantung kita dong ${call} ${name}! Soal ${kw1} tadi jawabannya apaan nih?`
+    ];
+  }
+
+  if (intent === "question_advice") {
+    if (persona === "receh") {
+      return [
+        `[cekikikan] Sabar ya ${call} ${name}! Soal ${kw1}, langkah pertama tarik napas, makan enak dulu, baru ketawa bareng kita!`,
+        `[ngakak] Hahaha tenang ${call} ${name}, urusan ${kw1} jangan dipikir sendirian! Cerita aja lagi di sini biar plong!`
+      ];
+    }
+    if (persona === "jutek") {
+      return [
+        `Dengerin saya ${call} ${name}: soal ${kw1} itu jangan kebanyakan overthinking. Beresin satu-satu, sisanya biarin aja.`,
+        `Realistis aja ya ${name}, kalau soal ${kw1} bikin capek, istirahat dulu semalam. Besok baru ambil keputusan tegas.`
+      ];
+    }
+    return [
+      `[nada gaul] Relate banget sih ${name} soal ${kw1}! Saran gue jalanin santai aja dulu, yang penting mental aman bro!`,
+      `[nada gaul] Santai ${call} ${name}, urusan ${kw1} pasti ada jalannya. Emang sekarang posisi kamu lagi gimana nih?`
+    ];
+  }
+
+  if (intent === "casual_chat") {
+    if (persona === "jutek") {
+      return [
+        `Halo juga ${call} ${name}. Meja juri aman kok, asal ${coJudgeName} nggak kebanyakan ketawa sendiri.`,
+        `Malam ${name}. Kalau udah siap, langsung aja lempar tebak-tebakan paling mantapmu ke sini.`
+      ];
+    }
+    return [
+      `[ngakak] Halo ${call} ${name}! Ramai banget nih malam ini, kamu lagi santai di mana sekarang?`,
+      `[nada gaul] Yo ${call} ${name}, welcome di panggung! Ada cerita seru atau tebak-tebakan buat kita nggak nih?`
+    ];
+  }
+
+  return buildPersonaOfflinePool(persona, { call, name, kw1, kw2, score });
 }
 
 function evaluateOffline({ nickname, username, comment, gender, honorific, isVip = false, bonusScore = 0, judgePresetId = "trio_komedi", config = {} }) {
@@ -410,21 +619,26 @@ function evaluateOffline({ nickname, username, comment, gender, honorific, isVip
   const text = String(comment || "").trim();
   const lower = text.toLowerCase();
   const { setup, punchline } = splitJokeSetupPunchline(text);
-  const jokeCheck = classifyIncomingJokeHeuristic(text);
+  const jokeCheck = classifyIncomingJokeHeuristic(text, roster);
+  const intentInfo = detectCommentIntent(text, roster);
   const isJoke = Boolean(jokeCheck.isJoke);
   const keywords = extractJokeKeywords(text);
   const kw1 = keywords[0] || "itu";
   const kw2 = keywords[1] || kw1;
 
-  let quality = 6.0;
+  let quality = 6.2;
   const hasQuestion = /\?/.test(text);
   const hasPunWord = /(pause|tarik|ber-?uang|kopi-?lih|sate-?lah|lirik|ayam|ikan|kucing|sapi|cicak|nyamuk|gajah|kuda|bebek|kambing|bakso|warteg|ojol|mantan|gaji|tanggal tua|utang|listrik|wifi|korek|bantal|kasur|kulkas|kipas|sendal|helm|paustad)/i.test(lower);
-  const isVeryDry = /(batu biasa|gak lucu|garing|tes|test|halo|hai|p|cek|hadir|absen|nyimak|burung\.\.\.)/i.test(lower) || text.length < 14;
+  const isVeryDry = intentInfo.intent === "joke_or_pantun" && (/(batu biasa|gak lucu|garing|tes|test|halo|hai|p|cek|hadir|absen|nyimak|burung\.\.\.)/i.test(lower) || text.length < 14);
   const hasDoubleBeat = Boolean(punchline && punchline.length >= 4);
 
-  if (hasQuestion && hasDoubleBeat) quality += 1.6;
-  if (hasPunWord) quality += 1.5;
-  if (isVeryDry) quality -= 3.2;
+  if (intentInfo.intent === "praise_judge" || intentInfo.intent === "roast_judge" || intentInfo.intent === "question_advice" || intentInfo.intent === "riddle_unanswered") {
+    quality = 7.4;
+  } else {
+    if (hasQuestion && hasDoubleBeat) quality += 1.6;
+    if (hasPunWord) quality += 1.5;
+    if (isVeryDry) quality -= 3.2;
+  }
   if (isVip) quality += 1.4;
   if (judgePresetId === "bapak_bapak") quality += 0.8;
   if (judgePresetId === "roast_santai") quality -= 0.7;
@@ -437,9 +651,22 @@ function evaluateOffline({ nickname, username, comment, gender, honorific, isVip
   const judges = roster.map((spec, idx) => {
     const pKey = normalizeJudgePersonaKey(spec.archetype);
     const bias = Number(spec.defaultScoreBias ?? 0);
-    const scoreJitter = idx === 0 ? (rot % 2 === 0 ? 0.5 : 0) : idx === 1 ? (hasPunWord ? 0.3 : -0.4) : (rot % 2 === 0 ? 0.8 : -0.5);
+    let scoreJitter = idx === 0 ? (rot % 2 === 0 ? 0.5 : 0) : idx === 1 ? (hasPunWord ? 0.3 : -0.4) : (rot % 2 === 0 ? 0.8 : -0.5);
+    if (intentInfo.intent === "praise_judge" && intentInfo.targetJudgeIndex === idx) scoreJitter += 1.2;
+    if (intentInfo.intent === "roast_judge" && intentInfo.targetJudgeIndex === idx) scoreJitter -= 1.0;
+
     const score = adjustScoreByCustomPersonality(clampScore(quality + bias + scoreJitter), spec.customPersonality);
-    const pool = buildPersonaOfflinePool(pKey, { call, name, kw1, kw2, score });
+    const otherJudge = roster[(idx + 1) % roster.length]?.name || "juri sebelah";
+    const pool = buildSituationalOfflinePool(pKey, intentInfo, {
+      idx,
+      judgeName: spec.name,
+      otherName: otherJudge,
+      call,
+      name,
+      kw1,
+      kw2,
+      score
+    });
     const pickedRaw = pickFreshLine(pool, [...recentJudgeLines, ...pickedThisTurn]);
     const rawTag = extractLeadingExpressionTag(pickedRaw);
     const rawLine = applyCustomPersonalityOffline(
@@ -447,7 +674,7 @@ function evaluateOffline({ nickname, username, comment, gender, honorific, isVip
       spec.customPersonality,
       { call, name, kw1, score }
     );
-    const cleanLine = cleanSubtitleAndCapWords(rawLine, 15);
+    const cleanLine = cleanSubtitleAndCapWords(rawLine, 48);
     pickedThisTurn.push(cleanLine);
 
     const reaction = normalizeReactionByPersona("", pKey, score);
@@ -464,18 +691,28 @@ function evaluateOffline({ nickname, username, comment, gender, honorific, isVip
     };
   });
 
-  recordJudgeLines(pickedThisTurn);
+  recordJudgeLines(pickedThisTurn, {
+    speaker: `${call} ${name}`,
+    comment: text,
+    intent: intentInfo.intent,
+    replies: judges.map((j) => ({ name: j.name, comment: j.comment }))
+  });
   const calc = computeVerdictFromScores(judges.map((j) => j.score), bonusScore);
 
   let leadJudgeIndex = 0;
-  const jutekIdx = judges.findIndex((j) => j.persona === "jutek");
-  const recehIdx = judges.findIndex((j) => j.persona === "receh");
-  if ((calc.verdictId === "roast_bubar" || calc.verdictId === "garing") && jutekIdx >= 0) leadJudgeIndex = jutekIdx;
-  else if (calc.verdictId === "golden_receh" && recehIdx >= 0) leadJudgeIndex = recehIdx;
-  else leadJudgeIndex = offlineRotator % 3;
+  if (intentInfo.targetJudgeIndex >= 0 && intentInfo.targetJudgeIndex <= 2) {
+    leadJudgeIndex = intentInfo.targetJudgeIndex;
+  } else {
+    const jutekIdx = judges.findIndex((j) => j.persona === "jutek");
+    const recehIdx = judges.findIndex((j) => j.persona === "receh");
+    if ((calc.verdictId === "roast_bubar" || calc.verdictId === "garing") && jutekIdx >= 0) leadJudgeIndex = jutekIdx;
+    else if (calc.verdictId === "golden_receh" && recehIdx >= 0) leadJudgeIndex = recehIdx;
+    else leadJudgeIndex = offlineRotator % 3;
+  }
 
   return {
     isJoke,
+    intent: intentInfo.intent,
     setup,
     punchline,
     judges,
@@ -496,19 +733,19 @@ function evaluateOffline({ nickname, username, comment, gender, honorific, isVip
 function getPersonaPromptSpec(persona, judgeName, idx, angle, lang) {
   if (lang === "en") {
     const map = {
-      receh: `${idx + 1}. ${judgeName} (index ${idx}, PERSONA A — EASY LAUGHER): Cheerful, bursts out laughing at dad jokes, slaps desk. Include natural laugh ("Hahaha" / "[laughs]"). Angle: "${angle}".`,
-      gaul: `${idx + 1}. ${judgeName} (index ${idx}, PERSONA B — HYPE GEN-Z/SLANG): Friendly, energetic, casual slang ("valid", "vibes", "no cap"). Angle: "${angle}".`,
-      jutek: `${idx + 1}. ${judgeName} (index ${idx}, PERSONA C — SARCASTIC DEADPAN): Dry, witty, hard to impress, funny deadpan roast. Angle: "${angle}".`,
-      absurd: `${idx + 1}. ${judgeName} (index ${idx}, PERSONA D — ABSURD DAD-JOKE PHILOSOPHER): Chill, quirky weird logic, amused grin. Angle: "${angle}".`
+      receh: `${idx + 1}. ${judgeName} (seat ${idx + 1}, EASY-LAUGHER / WARM COMEDY FAN): Expressive, big-hearted, cracks up easily, speaks like a real funny friend at a comedy club (use natural laughs like "Hahaha" / "[laughs]" when genuinely amused, vary your reactions!). Loose vibe: ${angle}.`,
+      gaul: `${idx + 1}. ${judgeName} (seat ${idx + 1}, GEN-Z / HYPE HANGOUT FRIEND): Super casual, quick-witted, plugged into internet culture & slang, playful banter with co-judges. Loose vibe: ${angle}.`,
+      jutek: `${idx + 1}. ${judgeName} (seat ${idx + 1}, SHARP DEADPAN / WITTY CRITIC): Dry humor, sharp tongue, secretly warm when genuinely moved or impressed, never robotic — talks like a clever sarcastic friend! Loose vibe: ${angle}.`,
+      absurd: `${idx + 1}. ${judgeName} (seat ${idx + 1}, QUIRKY UNCLE / ABSURD THINKER): Chill, unpredictable sideways logic, funny tangents, loves weird riddles and dad-wisdom. Loose vibe: ${angle}.`
     };
     return map[persona] || map.receh;
   }
 
   const map = {
-    receh: `${idx + 1}. ${judgeName} (index ${idx}, PERSONA A — SI RECEH / MUDAH TERHIBUR): Sangat gampang ketawa ngakak mendengar jokes receh, ceria, tepuk meja. WAJIB pakai format ekspresi tawa alami seperti "[ketawa brutal] BUAHAHAHAHA!", "[ngakak] Hahahaha! Aduh perut gue sakit!", atau "[cekikikan] Hihihi, bisa aja lu!". DILARANG KERAS menulis "wkwkwk" atau "hehehe"! JANGAN jutek! Sudut pandang: "${angle}".`,
-    gaul: `${idx + 1}. ${judgeName} (index ${idx}, PERSONA B — ANAK GAUL / HYPE JAKSEL-TONGKRONGAN): Ramah, santai, ekspresif, boleh awali dengan "[nada gaul]" lalu kalimat tongkrongan ("Gokil bro, valid abis!", "Vibes-nya dapet", "Asli no debat"). JANGAN jutek! Sudut pandang: "${angle}".`,
-    jutek: `${idx + 1}. ${judgeName} (index ${idx}, PERSONA C — JURI JUTEK / SARKAS / DEADPAN): Dingin, susah ketawa, sok kritis, boleh awali dengan "[hela napas berat] Haaah... garing banget sumpah." atau sindiran singkat cerdas tapi sopan. Sudut pandang: "${angle}".`,
-    absurd: `${idx + 1}. ${judgeName} (index ${idx}, PERSONA D — SI ABSURD / BAPAK-BAPAK SANTAI): Suka menanggapi jokes dengan logika aneh, teori konyol, atau candaan santai bapak-bapak (boleh pakai "[cekikikan] Hihihi..." atau "[ngakak] Hahahaha!"). Sudut pandang: "${angle}".`
+    receh: `${idx + 1}. ${judgeName} (Kursi ${idx + 1}, JIWA RECEH & HANGAT): Orangnya asyik, ekspresif, gampang ketawa kalau memang lucu, ceplas-ceplos hangat kayak temen tongkrongan paling heboh. Variasikan ekspresi tawa alami (kadang "[ketawa brutal] BUAHAHAHAHA!", kadang "[ngakak] Hahahaha!", kadang "[cekikikan] Hihihi...", atau langsung nyeletuk tanpa tawa kalau lagi mikir/serius/ngasih saran!). Dilarang nulis "wkwkwk"/"hehehe". Inspirasi bebas: ${angle}.`,
+    gaul: `${idx + 1}. ${judgeName} (Kursi ${idx + 1}, ANAK GAUL / GEN-Z HYPE): Santai, ceplas-ceplos pakai bahasa gaul Indonesia kekinian yang natural (nggak lebay dipaksain tiap kata — pakai *jujur, asli, valid, relate, kocak, bro, cuy, gokil, spill, fomo, vibes* pas cocok aja!), cepat tangkap meme/tren, suka nyenggol juri sebelah. Inspirasi bebas: ${angle}.`,
+    jutek: `${idx + 1}. ${judgeName} (Kursi ${idx + 1}, KRITIS SARKAS / DEADPAN CERDAS): Gaya bicaranya tenang, tajam, blak-blakan, susah bikin dia ketawa tapi omongannya selalu cerdas, menusuk lucu, dan tetap peduli kalau penonton lagi curhat beneran (boleh sesekali pakai "[hela napas berat] Haaah..." pas beneran garing atau jengkel). Inspirasi bebas: ${angle}.`,
+    absurd: `${idx + 1}. ${judgeName} (Kursi ${idx + 1}, SI ABSURD / PEMIKIR NGAWUR SANTAI): Santai kayak bapak-bapak warkop yang punya logika ajaib & teori aneh tapi sering bikin orang ketawa karena mikirnya di luar kotak! Inspirasi bebas: ${angle}.`
   };
   return map[persona] || map.receh;
 }
@@ -517,7 +754,8 @@ function buildSystemPrompt({ config, preset, lang, angles }) {
   const custom = String(config?.systemPrompt || "").trim();
   const roster = resolveEffectiveAiJudges(config?.customAiJudges);
   const showName = String(config?.showTitle || "PANGGUNG JOKES RECEH 3D").trim();
-  const blacklistText = CLICHE_BLACKLIST.slice(0, 8).map((p) => `"${p}"`).join(", ");
+  const blacklistText = CLICHE_BLACKLIST.slice(0, 12).map((p) => `"${p}"`).join(", ");
+  const seatSummary = roster.map((j, i) => `Kursi ${i + 1}: ${j.name} (${j.gender === "female" ? "Wanita" : "Pria"}, ${j.roleTitle})`).join(" | ");
 
   const judgeDirectives = roster
     .map((j, idx) => {
@@ -525,97 +763,117 @@ function buildSystemPrompt({ config, preset, lang, angles }) {
       const baseLine = getPersonaPromptSpec(pKey, j.name, idx, angles[idx], lang);
       if (!j.customPersonality) return baseLine;
       return lang === "en"
-        ? `${baseLine}\n   >>> MANDATORY HOST CUSTOM PERSONALITY (TOP PRIORITY — OVERRIDES BASE STYLE IF CONFLICTING): "${j.customPersonality}". You MUST strongly reflect this custom personality in vocabulary, accent/dialect, tone, and topic!`
-        : `${baseLine}\n   >>> WATAK KUSTOM WAJIB DARI HOST (PRIORITAS #1 — KALAHKAN GAYA DEFAULT JIKA BENTROK): "${j.customPersonality}". WAJIB tercermin sangat jelas di pilihan kata, logat/bahasa, nada bicara, dan isi komentar juri ini!`;
+        ? `${baseLine}\n   >>> HOST CUSTOM PERSONALITY (TOP PRIORITY): "${j.customPersonality}". Embody this naturally without sounding repetitive!`
+        : `${baseLine}\n   >>> WATAK KUSTOM DARI HOST (PRIORITAS #1): "${j.customPersonality}". Hidupkan watak ini secara natural dan bervariasi (jangan diulang-ulang secara kaku)!`;
     })
     .join("\n");
 
   const base = lang === "en"
-    ? `You are the 3-Judge Comedy Panel on "${showName}" (interactive 9:16 TikTok LIVE stand-up game).
-100% CONTRASTING PERSONAS (DO NOT MAKE ALL JUDGES SARCASTIC/GRUMPY!):
+    ? `You are 3 REAL, LIVING, FREE-SPEAKING human comedy-show judges sitting side-by-side live on "${showName}" (${seatSummary}).
+FORGET EVERY ROBOTIC AI HABIT. Talk like 3 real witty friends hosting a live podcast/stand-up show!
+- SPEAK FREELY & NATURALLY: 1 to 3 flowing spoken sentences (roughly 12-40 words — short punchy quips OR fuller banter/advice/guessing when the moment calls for it!). DO NOT robotically recite "Score 8!" in every line — the screen already displays your score!
+- DEEP SITUATIONAL INTELLIGENCE:
+  1. Compliment/flirt to a judge -> target judge reacts genuinely (flattered/flustered/suspicious of bribery/playful comeback); co-judges tease them by name! NEVER treat it as a joke!
+  2. Roast/teasing a judge -> target judge fires back playfully with ego/wit; co-judges laugh or pile on!
+  3. Unanswered riddle -> GENUINELY TRY TO GUESS with clever/funny guesses, argue over guesses, and ask the viewer for the answer!
+  4. Real question / venting / asking advice -> genuinely LISTEN, give real relatable + funny solutions or ask a follow-up question!
+  5. Callback memory -> if the viewer is answering an earlier riddle or continuing a previous topic from stage history, REACT TO THAT CONTINUITY!
+  6. Real joke/pun -> react specifically to the actual twist/wordplay, riff on it, or debate each other!
+THE 3 DISTINCT HUMANS AT THE DESK:
 ${judgeDirectives}
-STRICT RULES:
-- BANNED CLICHÉ PHRASES (NEVER USE): ${blacklistText}.
-- CONTEXT-ANCHORED: Every judge MUST explicitly mention or riff on at least 1 specific object/keyword from the viewer's joke.
-- BREVITY (TTS BUDGET): Strictly 1-2 short punchy sentences, MAX 12-15 words per judge.
-- 100% safe for TikTok/YouTube LIVE Community Guidelines.`
-    : `Kamu adalah Panel 3 Juri di acara komedi "${showName}" (game stand-up comedy interaktif TikTok LIVE).
+- BANNED AI CLICHÉS: ${blacklistText}.
+- TRUE DIALOGUE CHEMISTRY: Judge 2 hears Judge 1 and responds directly to them; Judge 3 hears both and jumps in naturally!
+- Keep 100% safe for TikTok/YouTube LIVE Community Guidelines.`
+    : `Kamu memerankan 3 MANUSIA ASLI YANG HIDUP, CERDAS, SPONTAN, DAN BEBAS BERBICARA di meja juri acara live "${showName}".
+POSISI DUDUK DI MEJA JURI (Kalian bertiga sahabat satu panggung yang saling kenal dekat, saling dengar, dan suka saling ledek!):
+${seatSummary}
 
-KEPRIBADIAN 3 JURI YANG 100% KONTRAS (DILARANG MEMBUAT SEMUA JURI JUTEK / SERAGAM!):
+SIAPA 3 MANUSIA DI MEJA INI (Masing-masing punya otak, selera humor, ego, dan gaya bicara sendiri):
 ${judgeDirectives}
 
-ATURAN WAJIB (HARUS DITAATI 100%):
-1. DAFTAR KATA TERLARANG (CLICHÉ BLACKLIST — DILARANG KERAS DIPAKAI): ${blacklistText}.
-2. DILARANG KERAS MENULIS "wkwkwk", "wkwk", "hehehe", "hehe", ATAU SINGKATAN KETAWA CHAT! Jika juri tertawa atau berekspresi, WAJIB gunakan format ekspresi suara alami seperti:
-   - "[ketawa brutal] BUAHAHAHAHA!"
-   - "[ngakak] Hahahaha! Aduh perut gue sakit!"
-   - "[cekikikan] Hihihi, bisa aja lu!"
-   - "[nada gaul] Gokil bro, valid abis!"
-   - "[hela napas berat] Haaah... garing banget sumpah."
-3. WAJIB NYAMBUNG KE KATA KUNCI JOKES: Setiap juri WAJIB menyebut atau menyindir minimal 1 kata/objek spesifik dari isi jokes penonton (misal kalau jokes tentang kucing, bahas kucing-nya). DILARANG memberi komentar umum!
-4. SINGKAT & PADAT (IRIT KREDIT TTS): Maksimal 1–2 kalimat pendek (MAKSIMAL 12–15 KATA per juri), langsung punchy.
-5. SMART COMEDY SPLITTER (WAJIB DETEKSI 4 POLA KOMEDI INDONESIA + SET "isJoke": true/false):
-   - DILARANG mengubah/menambah isi jokes penonton — pertahankan kata-kata asli pengirim, hanya perbaiki pemenggalan dan tanda baca ("?", "...", "!") agar jeda komedi & intonasi TTS tegas (tidak menggantung).
-   - CONTOH NYATA (FEW-SHOT WAJIB DIIKUTI):
-     * Pola 1 — Pantun Kilat (Sampiran -> Isi):
-       Input: "ikan hiu makan tomat, i love you so much..."
-       Output: "isJoke": true, "setup": "Ikan hiu makan tomat...", "punchline": "I love you so much!"
-     * Pola 2 — Tebak-Tebakan (Pertanyaan -> Jawaban Pelesetan):
-       Input: "mangga mangga apa yang bisa berenang manggabai"
-       Output: "isJoke": true, "setup": "Mangga, mangga apa yang bisa berenang?", "punchline": "Manggabai!"
-     * Pola 3 — Premis & Twist (Pengantar -> Kejutan/Punchline):
-       Input: "gajian cuma numpang lewat doang kayak mantan minta balikan"
-       Output: "isJoke": true, "setup": "Gajian cuma numpang lewat doang...", "punchline": "Kayak mantan minta balikan!"
-     * Pola 4 — Komentar Biasa / Bukan Jokes (contoh: "halo bang", "absen dari medan", "cek sound"):
-       Output: "isJoke": false, "setup": "Halo bang, absen dari Medan!", "punchline": ""
-6. 100% aman Community Guidelines TikTok LIVE (tanpa SARA, body shaming, kata kasar/vulgar, judi, atau ajakan transaksi luar).`;
+ATURAN EMAS — BICARA BEBAS SEPERTI MANUSIA NYATA (BUKAN AI KAKU!):
+1. **LEPASKAN GAYA ROBOT / TEMPLATE!**
+   - Berbicaralah mengalir santai seperti obrolan tongkrongan, podcast komedi (ala Vindes/PWK/Stand Up Indo), atau juri TV sungguhan!
+   - Pakai bahasa lisan Indonesia yang natural: *eh bentar, lah kok, lho, sumpah dah, jujur nih, sih, dong, tuh, deh, kan, ya ampun, astaga, enak aja, masa iya sih*.
+   - **JANGAN SEBUTKAN ANGKA SKOR TERUS-TERUSAN DI KALIMAT** (papan skor di layar sudah nampilin angka!). Boleh sebut skor cuma sesekali kalau emang pas buat bercanda ("Udah deh nilai gede nih buat lo!"), selebihnya ngobrol aja bebas!
+   - **PANJANG KALIMAT BEBAS & FLEKSIBEL (1–3 kalimat mengalir, sekitar 12–42 kata):** Kalau lagi nyeletuk singkat boleh 10–15 kata; kalau lagi nebak tebak-tebakan, ngasih solusi curhat, ngebela diri, atau debat sama juri sebelah, silakan ngomong lebih lega & ekspresif sampai 35–42 kata!
+2. **OTAK PINTAR & PEKA SITUASI NYATA (PAHAMI MAKSUD ASLI PENONTON!):**
+   - **Dipuji / Digombalin:** Juri yang dipuji langsung bereaksi manusiawi (salting, ge-er, pura-pura jual mahal, curiga penonton lagi nyogok nilai, atau balas goda!). Juri lain langsung ngecengin pakai namanya! DILARANG KERAS bilang "jokes kamu lucu"!
+   - **Disindir / Di-roast:** Juri yang kena sindir langsung ngebela diri atau balas nyindir balik dengan cerdas & kocak! Juri lain ketawa ngakak atau malah ikutan nge-roast temennya sendiri!
+   - **Campuran (Muji 1 juri sambil nyindir juri lain):** Setiap juri bereaksi sesuai nasibnya masing-masing — yang dipuji bangga/salting, yang disindir protes nggak terima!
+   - **Tebak-Tebakan Tanpa Jawaban:** Para juri WAJIB mikir & BENAR-BENAR MENEBAK dengan tebakan kreatif/ngawur yang berbeda-beda, saling bantah tebakan, lalu tanya balik ke penonton apa jawaban aslinya! DILARANG pura-pura udah tahu jawabannya!
+   - **Curhat / Bertanya / Minta Solusi atau Saran:** Dengarkan baik-baik masalah penonton! Jawab pakai logika manusia beneran — kasih empati, solusi praktis yang masuk akal tapi tetap santai/ada bumbu humor khas tiap juri, dan boleh tanya balik biar ngobrolnya lanjut!
+   - **Nyambung ke Ronde Sebelumnya (Ingatan Panggung):** Lihat riwayat obrolan sebelumnya di bawah! Kalau penonton barusan ternyata lagi ngejawab tebak-tebakan dari ronde sebelumnya, atau balik lagi nyindir juri yang sama, REAKSI KAGET / INGET ("OHHH INI JAWABAN IKAN TADI?! ASTAGA BARU NGEH GUE!")!
+   - **Jokes / Pantun / Plesetan Sungguhan:** Tangkap makna ganda/twist-nya secara cerdas! Bedah pelesetannya, bikin jokes susulan (*riffing*), atau berdebat lucu kenapa menurut juri satu lucu tapi menurut juri lain maksa!
+3. **DIALOG BERSAMBUNG ANTAR-JURI (CHEMISTRY NYATA):**
+   - Juri 1 ngomong duluan ke penonton.
+   - Juri 2 **mendengar** ucapan Juri 1 — boleh nyamber, ngeledek, setuju, atau bantah ucapan Juri 1 pakai namanya!
+   - Juri 3 **mendengar** Juri 1 & Juri 2 — ikut nimbrung obrolan mereka bertiga plus penonton!
+4. **DILARANG KERAS:**
+   - Klise & bahasa AI kaku: ${blacklistText}.
+   - Dilarang nulis singkatan chat "wkwkwk", "wkwk", "hehehe", "hehe" — kalau mau ketawa di teks, tulis natural kayak "Hahaha", "Hahahaha", "BUAHAHAHAHA", "Hihihi" (boleh diawali tag ekspresi seperti \`[ngakak]\`, \`[ketawa brutal]\`, \`[cekikikan]\`, \`[hela napas berat]\` pas cocok saja, JANGAN dipaksa di setiap kalimat!).
+5. **PEMECAHAN SETUP/PUNCHLINE & "isJoke":**
+   - Pertahankan kalimat asli penonton. Hanya isi \`punchline\` jika komentarnya memang punya 2 bagian jelas (sampiran+isi pantun atau pertanyaan+jawaban jokes). Kalau pujian/sindiran/curhat/tebak-tebakan belum ada jawaban, set \`"punchline": ""\` dan tetap \`"isJoke": true\`. Hanya \`"isJoke": false\` untuk spam kosong ("p", "tes", "absen").
+6. Tetap 100% aman untuk Community Guidelines TikTok LIVE (no SARA, no body shaming kasar, no kata kotor/vulgar, no judi/link luar).`;
 
-  const presetNote = preset?.systemHint ? `\nMode Acara Aktif: ${preset.systemHint}` : "";
-  const extra = custom ? `\nArahan Tambahan Host: ${custom}` : "";
+  const presetNote = preset?.systemHint ? `\nSuasana Acara: ${preset.systemHint}` : "";
+  const extra = custom ? `\nCatatan Tambahan Host: ${custom}` : "";
   return `${base}${presetNote}${extra}
 
-Output HARUS berupa JSON valid SAJA tanpa markdown/penjelasan tambahan dengan skema tepat:
+Balas HANYA dengan JSON valid (tanpa markdown \`\`\`, tanpa teks pengantar):
 {
   "isJoke": true,
-  "setup": "bagian sampiran / pertanyaan / premis (akhiri ? atau ...)",
-  "punchline": "bagian isi pantun / jawaban / twist (akhiri !, atau kosong string jika bukan 2 bagian)",
+  "intent": "joke_or_pantun | praise_judge | roast_judge | riddle_unanswered | question_advice | casual_chat",
+  "setup": "teks asli penonton (atau bagian setup jika jokes 2 bagian)",
+  "punchline": "bagian punchline jika jokes 2 bagian, atau string kosong \"\" jika bukan",
   "leadJudgeIndex": 0,
   "judges": [
-    { "score": 9, "reaction": "laugh_wild", "buzzer": "green", "comment": "komentar sesuai persona juri 1 max 15 kata menyebut kata kunci jokes" },
-    { "score": 5, "reaction": "cross_arms", "buzzer": "none", "comment": "komentar sesuai persona juri 2 max 15 kata menyebut kata kunci jokes" },
-    { "score": 8, "reaction": "laugh", "buzzer": "green", "comment": "komentar sesuai persona juri 3 max 15 kata menyebut kata kunci jokes" }
+    { "score": 8, "reaction": "laugh", "buzzer": "green", "comment": "komentar bebas hidup & natural juri 1 (1-3 kalimat luwes)" },
+    { "score": 6, "reaction": "cross_arms", "buzzer": "none", "comment": "komentar bebas hidup & natural juri 2 (nyautin penonton & juri 1!)" },
+    { "score": 9, "reaction": "laugh_wild", "buzzer": "green", "comment": "komentar bebas hidup & natural juri 3 (nimbrung obrolan meja & penonton!)" }
   ]
 }
 Nilai reaction valid: "laugh", "laugh_wild", "giggle", "clap", "confused", "deadpan", "cross_arms", "shake_head", "facepalm", "shocked", "buzzer_red", "standing_ovation".
 Nilai buzzer valid: "none", "green", "red".`;
 }
 
-function buildUserPrompt({ honorific, name, username, isVip, comment, keywords, angles, roster = [] }) {
-  const kwLine = keywords.length > 0
-    ? `Kata kunci objek spesifik yang WAJIB disebut/disindir: [${keywords.join(", ")}]`
-    : `Wajib menyindir isi spesifik dari kalimat penonton di atas.`;
+function buildUserPrompt({ honorific, name, username, isVip, comment, keywords, angles, roster = [], intentInfo = null }) {
+  const situationLine = intentInfo?.summary
+    ? `KONTEKS SITUASI SEKARANG: [${intentInfo.intent}] ${intentInfo.summary}`
+    : "";
 
   const customNotes = (roster || [])
-    .map((j, idx) => (j.customPersonality ? `- Juri ${idx + 1} (${j.name}) WAJIB pakai watak kustom: "${j.customPersonality}"` : ""))
+    .map((j, idx) => (j.customPersonality ? `- ${j.name} (Kursi ${idx + 1}): "${j.customPersonality}"` : ""))
     .filter(Boolean);
   const customBlock = customNotes.length > 0
-    ? `\n\nCHECKLIST WATAK KUSTOM WAJIB (JANGAN DIABAIKAN!):\n${customNotes.join("\n")}`
+    ? `\n\nWATAK KUSTOM HOST (Hidupkan secara natural, jangan kaku/diulang persis):\n${customNotes.join("\n")}`
     : "";
 
-  const historyBlock = recentJudgeLines.length > 0
-    ? `\n\n10 KOMENTAR JURI TERAKHIR (DILARANG mengulang gaya pembukaan, diksi, atau struktur kalimat yang mirip dengan daftar ini!):\n${recentJudgeLines.map((l, idx) => `${idx + 1}. "${l}"`).join("\n")}`
+  const stageHistoryBlock = recentStageTurns.length > 0
+    ? `\n\nINGATAN OBROLAN PANGGUNG TERAKHIR (Gunakan kalau komentar sekarang nyambung / menjawab ronde sebelumnya!):\n${recentStageTurns
+        .map((t, i) => `${i + 1}. ${t.speaker}: "${t.comment}" -> Reaksi juri: ${t.replies.map((r) => `${r.name} bilang "${r.comment}"`).join(" | ")}`)
+        .join("\n")}`
     : "";
 
-  return `Peserta: ${honorific} ${name} (@${username})${isVip ? " [PENONTON VIP]" : ""}
-Joke/Komentar peserta: "${comment}"
-${kwLine}
-Angle acak giliran ini: Juri 1="${angles[0]}", Juri 2="${angles[1]}", Juri 3="${angles[2]}".${customBlock}${historyBlock}
+  const antiRepeatBlock = recentJudgeLines.length > 0
+    ? `\n\nHINDARI MENGULANG PEMBUKAAN / GAYA KALIMAT DARI KOMENTAR TERAKHIR INI:\n${recentJudgeLines.slice(-6).map((l) => `- "${l}"`).join("\n")}`
+    : "";
 
-Berikan evaluasi 3 juri yang 100% kontras sesuai persona & watak kustom masing-masing (maks 12-15 kata/juri, tanpa klise) dalam format JSON.`;
+  return `Penonton yang barusan naik panggung: ${honorific} ${name} (@${username})${isVip ? " [PENONTON VIP SULTAN]" : ""}
+Yang diucapkan penonton: "${comment}"
+${situationLine}
+Inspirasi alur interaksi giliran ini (bebas dikembangkan sealami mungkin!):
+- ${roster[0]?.name || "Juri 1"}: ${angles[0]}
+- ${roster[1]?.name || "Juri 2"}: ${angles[1]}
+- ${roster[2]?.name || "Juri 3"}: ${angles[2]}${customBlock}${stageHistoryBlock}${antiRepeatBlock}
+
+Berikan reaksi 3 juri yang benar-benar terasa hidup, cerdas, bebas, spontan, dan saling sahut-sahutan seperti manusia beneran dalam format JSON valid.`;
 }
 
 function parseJsonLoose(raw = "") {
-  const txt = String(raw || "").trim();
+  const txt = String(raw || "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .trim();
   const fenced = txt.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = fenced ? fenced[1].trim() : txt;
   const start = candidate.indexOf("{");
@@ -626,23 +884,33 @@ function parseJsonLoose(raw = "") {
 
 async function callGemini({ systemPrompt, userPrompt, apiKey }) {
   if (!apiKey) throw new Error("Gemini API key kosong");
-  const models = ["gemini-2.5-flash", "gemini-2.0-flash-lite", "gemini-2.0-flash", "gemini-1.5-flash"];
+  // Live verified Gemini 3 / Flash-Lite models (old 1.5/2.0/2.5 retired with HTTP 404 for new keys)
+  const models = [
+    "gemini-3.1-flash-lite-preview",
+    "gemini-3.5-flash-lite",
+    "gemini-3-flash-preview",
+    "gemini-flash-lite-latest",
+    "gemini-3.5-flash"
+  ];
   let lastErr = null;
   for (const model of models) {
-    const attempt = async (withPenalties) => {
+    const attempt = async (opts = { withThinkingOff: true, withPenalties: false }) => {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const generationConfig = {
-        temperature: 0.95,
-        maxOutputTokens: 360,
+        temperature: 1.0,
+        maxOutputTokens: 1600,
         responseMimeType: "application/json"
       };
-      if (withPenalties) {
-        generationConfig.frequencyPenalty = 0.7;
-        generationConfig.presencePenalty = 0.7;
+      if (opts.withThinkingOff) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      }
+      if (opts.withPenalties) {
+        generationConfig.frequencyPenalty = 0.55;
+        generationConfig.presencePenalty = 0.55;
       }
       const res = await fetch(url, {
         method: "POST",
-        signal: AbortSignal.timeout(4800),
+        signal: AbortSignal.timeout(9000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemPrompt }] },
@@ -651,16 +919,19 @@ async function callGemini({ systemPrompt, userPrompt, apiKey }) {
         })
       });
       if (!res.ok) {
-        if (res.status === 400 && withPenalties) return attempt(false);
+        if (res.status === 400 && opts.withThinkingOff) {
+          return attempt({ withThinkingOff: false, withPenalties: false });
+        }
         if (res.status === 429 || res.status === 403) geminiCooldownUntil = Date.now() + 3 * 60 * 1000;
-        throw new Error(`Gemini HTTP ${res.status}`);
+        throw new Error(`Gemini HTTP ${res.status} (${model})`);
       }
       const data = await res.json();
-      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const text = parts.map((p) => (p && !p.thought && typeof p.text === "string" ? p.text : "")).join("") || parts?.[0]?.text || "";
       return { parsed: parseJsonLoose(text), source: `gemini:${model}` };
     };
     try {
-      return await attempt(true);
+      return await attempt({ withThinkingOff: true, withPenalties: false });
     } catch (err) {
       lastErr = err;
     }
@@ -668,43 +939,64 @@ async function callGemini({ systemPrompt, userPrompt, apiKey }) {
   throw lastErr || new Error("Gemini gagal");
 }
 
+const DEPRECATED_GROQ_MODELS = /^(?:llama-3\.3-70b-versatile|llama-3\.1-8b-instant|llama3-|mixtral-|gemma2-)/i;
+
 async function callGroq({ systemPrompt, userPrompt, apiKey, model }) {
   if (!apiKey) throw new Error("Groq API key kosong");
+  const customValid =
+    model &&
+    !/^gemini|^gpt-4|^o[134]/i.test(model) &&
+    !DEPRECATED_GROQ_MODELS.test(model) &&
+    model !== "openai/gpt-oss-20b"
+      ? model
+      : null;
+
+  // Live verified Groq backup models (gpt-oss-120b first for highest IQ & pure Indonesian; qwen last as backup):
   const candidates = [
-    (model && !/^gemini|^gpt-4/i.test(model) ? model : null),
-    "llama-3.3-70b-versatile",
-    "llama-3.1-8b-instant"
+    customValid,
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b"
   ].filter((v, i, a) => Boolean(v) && a.indexOf(v) === i);
 
   let lastErr = null;
   for (const chosen of candidates) {
-    try {
+    const attempt = async (withExtras = true) => {
+      const isGptOss = /gpt-oss/i.test(chosen);
       const body = {
         model: chosen,
-        temperature: 0.95,
-        frequency_penalty: 0.7,
-        presence_penalty: 0.7,
-        max_tokens: 360,
+        temperature: 1.0,
+        max_tokens: 1600,
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: `${userPrompt}\nRespond strictly in valid JSON only.` }
+          { role: "user", content: `${userPrompt}\nOutput JSON valid SAJA tanpa markdown.` }
         ]
       };
-      if (/llama/i.test(chosen)) body.response_format = { type: "json_object" };
+      if (isGptOss) {
+        body.reasoning_effort = "low";
+      }
+      if (withExtras && !isGptOss) {
+        body.frequency_penalty = 0.45;
+        body.presence_penalty = 0.45;
+      }
 
       const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
-        signal: AbortSignal.timeout(4800),
+        signal: AbortSignal.timeout(8500),
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify(body)
       });
       if (!res.ok) {
+        if (res.status === 400 && withExtras) return attempt(false);
         if (res.status === 429 || res.status === 401) groqCooldownUntil = Date.now() + 3 * 60 * 1000;
-        throw new Error(`Groq HTTP ${res.status}`);
+        throw new Error(`Groq HTTP ${res.status} (${chosen})`);
       }
       const data = await res.json();
       const content = data?.choices?.[0]?.message?.content || "";
       return { parsed: parseJsonLoose(content), source: `groq:${chosen}` };
+    };
+    try {
+      return await attempt(true);
     } catch (err) {
       lastErr = err;
     }
@@ -718,14 +1010,14 @@ async function callOpenAI({ systemPrompt, userPrompt, apiKey, baseUrl, model }) 
   const chosen = /^gpt-|^o[134]/i.test(model || "") ? model : "gpt-4o-mini";
   const res = await fetch(`${root}/chat/completions`, {
     method: "POST",
-    signal: AbortSignal.timeout(4500),
+    signal: AbortSignal.timeout(7000),
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({
       model: chosen,
-      temperature: 0.95,
-      frequency_penalty: 0.7,
-      presence_penalty: 0.7,
-      max_tokens: 360,
+      temperature: 1.0,
+      frequency_penalty: 0.45,
+      presence_penalty: 0.45,
+      max_tokens: 1400,
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: systemPrompt },
@@ -783,13 +1075,21 @@ function resolveVerifiedSplit(originalComment, parsedSetup, parsedPunchline) {
   return { setup: s, punchline: hasExplicitPunchField ? p : fallback.punchline };
 }
 
-function finalizeAiOutput(parsed, { comment, nickname, username, gender, honorific, bonusScore = 0, source, config = {}, keywords = [] }) {
-  const { setup, punchline } = resolveVerifiedSplit(comment, parsed?.setup, parsed?.punchline);
-  const heuristicCheck = classifyIncomingJokeHeuristic(comment);
-  const isJoke = typeof parsed?.isJoke === "boolean" ? parsed.isJoke : heuristicCheck.isJoke;
+function finalizeAiOutput(parsed, { comment, nickname, username, gender, honorific, bonusScore = 0, source, config = {}, keywords = [], intentInfo = null }) {
+  const roster = resolveEffectiveAiJudges(config?.customAiJudges);
+  const resolvedIntent = intentInfo || detectCommentIntent(comment, roster);
+  const isInteractiveDirect = ["praise_judge", "roast_judge", "riddle_unanswered", "question_advice", "casual_chat"].includes(resolvedIntent.intent);
+  const splitRes = isInteractiveDirect
+    ? { setup: String(comment || "").trim(), punchline: "" }
+    : resolveVerifiedSplit(comment, parsed?.setup, parsed?.punchline);
+  const { setup, punchline } = splitRes;
+  const heuristicCheck = classifyIncomingJokeHeuristic(comment, roster);
+  // Keep judge-directed interactions (praise/roast/riddles/advice) ON stage even if LLM flips isJoke to false!
+  const isJoke = isInteractiveDirect
+    ? true
+    : (typeof parsed?.isJoke === "boolean" ? parsed.isJoke : heuristicCheck.isJoke);
   const kw = keywords[0] || "itu";
 
-  const roster = resolveEffectiveAiJudges(config?.customAiJudges);
   const rawJudges = Array.isArray(parsed?.judges) ? parsed.judges : [];
   const judges = roster.map((spec, idx) => {
     const pKey = normalizeJudgePersonaKey(spec.archetype);
@@ -805,12 +1105,12 @@ function finalizeAiOutput(parsed, { comment, nickname, username, gender, honorif
     const rawReply = String(item.comment || "").trim();
     const rawTag = extractLeadingExpressionTag(rawReply);
     const safeCheck = sanitizeAiResult({ reply: rawReply, reason: "" });
-    const stripped = cleanSubtitleAndCapWords(safeCheck?.reply || "", 15);
+    const stripped = cleanSubtitleAndCapWords(safeCheck?.reply || "", 52);
     const fallbackByPersona = {
-      receh: `Hahahaha! Aduh soal ${kw} itu kena banget, skor ${score}!`,
-      gaul: `Gokil bro, soal ${kw} ini valid abis, skor ${score}!`,
-      jutek: `Haaah... logika ${kw} barusan tipis banget, skor ${score} dulu.`,
-      absurd: `Hihihi, bisa-bisanya kepikiran soal ${kw} begitu, skor ${score}!`
+      receh: `Hahahaha! Aduh soal ${kw} itu kena banget sih di gue!`,
+      gaul: `Gokil bro, jujur soal ${kw} ini valid abis!`,
+      jutek: `Haaah... logika ${kw} barusan agak tipis sih menurut saya.`,
+      absurd: `Hihihi, bisa-bisanya kepikiran soal ${kw} kayak gitu ya!`
     };
     const commentClean = stripped.length >= 4 ? stripped : (fallbackByPersona[pKey] || fallbackByPersona.receh);
     return {
@@ -825,16 +1125,26 @@ function finalizeAiOutput(parsed, { comment, nickname, username, gender, honorif
     };
   });
 
-  recordJudgeLines(judges.map((j) => j.comment));
+  const displaySpeaker = `${honorific} ${cleanDisplayFirstName(nickname, username)}`.trim();
+  recordJudgeLines(
+    judges.map((j) => j.comment),
+    {
+      speaker: displaySpeaker,
+      comment,
+      intent: String(parsed?.intent || resolvedIntent.intent),
+      replies: judges.map((j) => ({ name: j.name, comment: j.comment }))
+    }
+  );
 
   const calc = computeVerdictFromScores(judges.map((j) => j.score), bonusScore);
   const leadRaw = Number(parsed?.leadJudgeIndex);
   const leadJudgeIndex = Number.isInteger(leadRaw) && leadRaw >= 0 && leadRaw <= 2
     ? leadRaw
-    : (calc.verdictId === "roast_bubar" || calc.verdictId === "garing" ? 1 : 0);
+    : (resolvedIntent.targetJudgeIndex >= 0 ? resolvedIntent.targetJudgeIndex : (calc.verdictId === "roast_bubar" || calc.verdictId === "garing" ? 1 : 0));
 
   return {
     isJoke,
+    intent: String(parsed?.intent || resolvedIntent.intent),
     setup,
     punchline,
     judges,
@@ -868,36 +1178,46 @@ export async function evaluateJoke({
   const name = cleanDisplayFirstName(nickname, username);
   const lang = resolveCommentLanguage(comment, config.languageMode || "auto");
   const keywords = extractJokeKeywords(comment);
-  const angles = pickThreeDistinctAngles();
+  const roster = resolveEffectiveAiJudges(config?.customAiJudges);
+  const intentInfo = detectCommentIntent(comment, roster);
+  const angles = pickThreeDistinctAngles(intentInfo, roster);
 
   if (config.aiProvider === "offline") {
     return evaluateOffline({ nickname, username, comment, gender, honorific, isVip, bonusScore, judgePresetId: config.judgePresetId, config });
   }
 
   const preset = JUDGE_SHOW_PRESETS.find((p) => p.id === config.judgePresetId) || JUDGE_SHOW_PRESETS[0];
-  const roster = resolveEffectiveAiJudges(config?.customAiJudges);
   const systemPrompt = buildSystemPrompt({ config, preset, lang, angles });
-  const userPrompt = buildUserPrompt({ honorific, name, username, isVip, comment, keywords, angles, roster });
+  const userPrompt = buildUserPrompt({ honorific, name, username, isVip, comment, keywords, angles, roster, intentInfo });
 
   const providerOrder = [];
-  const preferred = String(config.aiProvider || "gemini").toLowerCase();
-  for (const p of [preferred, "gemini", "groq", "openai"]) {
-    if (!providerOrder.includes(p)) providerOrder.push(p);
+  const preferred = String(config.aiProvider || "auto").toLowerCase();
+  const baseOrder = preferred === "auto"
+    ? ["gemini", "groq", "openai"]
+    : [preferred, "gemini", "groq", "openai"];
+  for (const p of baseOrder) {
+    if (["groq", "gemini", "openai"].includes(p) && !providerOrder.includes(p)) {
+      providerOrder.push(p);
+    }
   }
 
+  const tStart = Date.now();
   for (const prov of providerOrder) {
     try {
-      if (prov === "gemini" && config.geminiApiKey && Date.now() >= geminiCooldownUntil) {
-        const res = await callGemini({ systemPrompt, userPrompt, apiKey: config.geminiApiKey });
-        return finalizeAiOutput(res.parsed, { comment, nickname, username, gender, honorific, bonusScore, source: res.source, config, keywords });
-      }
       if (prov === "groq" && config.groqApiKey && Date.now() >= groqCooldownUntil) {
         const res = await callGroq({ systemPrompt, userPrompt, apiKey: config.groqApiKey, model: config.aiModel });
-        return finalizeAiOutput(res.parsed, { comment, nickname, username, gender, honorific, bonusScore, source: res.source, config, keywords });
+        console.log(`[AI LIVE] ${res.source} (${Date.now() - tStart}ms) intent=${intentInfo.intent}`);
+        return finalizeAiOutput(res.parsed, { comment, nickname, username, gender, honorific, bonusScore, source: res.source, config, keywords, intentInfo });
+      }
+      if (prov === "gemini" && config.geminiApiKey && Date.now() >= geminiCooldownUntil) {
+        const res = await callGemini({ systemPrompt, userPrompt, apiKey: config.geminiApiKey });
+        console.log(`[AI LIVE] ${res.source} (${Date.now() - tStart}ms) intent=${intentInfo.intent}`);
+        return finalizeAiOutput(res.parsed, { comment, nickname, username, gender, honorific, bonusScore, source: res.source, config, keywords, intentInfo });
       }
       if (prov === "openai" && config.openaiApiKey && Date.now() >= openaiCooldownUntil) {
         const res = await callOpenAI({ systemPrompt, userPrompt, apiKey: config.openaiApiKey, baseUrl: config.openaiBaseUrl, model: config.aiModel });
-        return finalizeAiOutput(res.parsed, { comment, nickname, username, gender, honorific, bonusScore, source: res.source, config, keywords });
+        console.log(`[AI LIVE] ${res.source} (${Date.now() - tStart}ms) intent=${intentInfo.intent}`);
+        return finalizeAiOutput(res.parsed, { comment, nickname, username, gender, honorific, bonusScore, source: res.source, config, keywords, intentInfo });
       }
     } catch (err) {
       console.warn(`[AI ${prov} fallback]`, err?.message || err);

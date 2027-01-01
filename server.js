@@ -36,6 +36,7 @@ import {
   GIFT_COIN_TIERS,
   AUDIO_EVENT_SLOTS,
   classifyIncomingJokeHeuristic,
+  resolveEffectiveAiJudges,
   resolveGiftCoinTier,
   mapScoreToJudgeExpression
 } from "./src/comedyPresets.js";
@@ -78,7 +79,7 @@ const CERT_IP_META_PATH = path.join(CERTS_DIR, "san-ip.txt");
 const UPLOAD_AUDIO_DIR = IS_WRITABLE_ROOT
   ? BUNDLED_AUDIO_DIR
   : path.join(DATA_DIR, "uploads", "audio");
-const SERVER_BUILD_ID = `jokes-receh-v8.37-${Date.now().toString(36)}`;
+const SERVER_BUILD_ID = `jokes-receh-v8.38-${Date.now().toString(36)}`;
 
 // Process-level crash shields so a viral crowd / transient network glitch NEVER kills the LIVE server!
 process.on("unhandledRejection", (reason) => {
@@ -130,6 +131,8 @@ const DEFAULT_CONFIG = {
   showLiveActivityFeed: true, // Anti-Reproduced LIVE Proof: Real-time scrolling TikTok Chat/Like/Gift feed on stage!
   onlyJokesMode: true, // Auto-Filter Default ON: Only accept Jokes / Pantun / Tebak-Tebakan (auto-skip plain greetings!)
   desktopMonitorVoiceWithObs: false, // Anti-Echo: Mute Desktop WebRTC playback when OBS ?obs=1 already plays it on PC!
+  desktopSafeHud: false, // Persistent Desktop Landscape Safe-HUD mode for capturing Desktop directly to TikTok LIVE!
+  desktopSafeShowDock: false, // Optional: keep bottom action dock visible inside Desktop Safe-HUD mode
   obsUiLayout: {
     topBanner: { scale: 1, x: 0, y: 0 },
     liveFeed: { scale: 1, x: 0, y: 0 },
@@ -150,12 +153,12 @@ const DEFAULT_CONFIG = {
   sociabuzzAlertUrl: process.env.SOCIABUZZ_ALERT_URL || "",
   sociabuzzAutoConnect: false,
   eulerApiKey: process.env.EULER_API_KEY || "",
-  aiProvider: process.env.AI_PROVIDER || "gemini",
+  aiProvider: process.env.AI_PROVIDER || "auto",
   geminiApiKey: process.env.GEMINI_API_KEY || "",
   groqApiKey: process.env.GROQ_API_KEY || "",
   openaiApiKey: process.env.OPENAI_API_KEY || "",
   openaiBaseUrl: process.env.OPENAI_BASE_URL || "https://api.openai.com/v1",
-  aiModel: process.env.AI_MODEL || "llama-3.3-70b-versatile",
+  aiModel: process.env.AI_MODEL || "openai/gpt-oss-120b",
   systemPrompt: "",
   ttsProvider: process.env.TTS_PROVIDER || "elevenlabs",
   contestantTtsProvider: process.env.CONTESTANT_TTS_PROVIDER || process.env.TTS_PROVIDER || "elevenlabs",
@@ -1154,8 +1157,10 @@ function enqueueViewer({
 
   // AUTO-FILTER "HANYA TERIMA JOKES / PANTUN" (onlyJokesMode: default ON!)
   // Auto-skips plain greetings ("halo bang", "absen dari medan", "p", emoji) WITHOUT locking the user!
+  // Still allows genuine viewer-to-judge interactions (praise, roast, riddles, questions/advice) so judges feel alive!
   if (appConfig.onlyJokesMode !== false) {
-    const jokeCheck = classifyIncomingJokeHeuristic(cleanComment);
+    const activeRoster = resolveEffectiveAiJudges(appConfig.customAiJudges);
+    const jokeCheck = classifyIncomingJokeHeuristic(cleanComment, activeRoster);
     if (!jokeCheck.isJoke) {
       if (banked && banked.coins > 0) {
         // VIP Gift Exception: keep their banked coins intact and show a friendly live prompt!
